@@ -26,8 +26,8 @@ function ficha(c: Contexto, body: Record<string, unknown>): FichaCliente {
 }
 
 /**
- * POST /admin/sistema/clientes — body: { nombre, localidad (PB_CODI), fantasia?, direccion?, barrio?, documento?,
- * tipoIva?, telefono?, celular?, email? }
+ * POST /admin/sistema/clientes — body: { nombre, localidad (PB_CODI), tipoIva, fantasia?, direccion?, barrio?, documento?,
+ * telefono?, celular?, email? }
  */
 export async function altaClienteEnSistema(d: Deps, admin: string, body: Record<string, unknown>) {
   const c = contexto(d, admin)

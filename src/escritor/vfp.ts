@@ -58,13 +58,30 @@ const campoValido = (c: string) => {
 
 /**
  * Controla que cada texto entre en su campo (FoxPro lo recortaría sin avisar): el largo sale de la tabla misma, así que
- * las acciones no repiten la estructura del sistema.
+ * las acciones no repiten la estructura del sistema. Se controla todo antes del primer paso, para que un texto largo no
+ * consuma un número de comprobante.
  */
-const controlLargos = (alias: string, tabla: string, fila: Record<string, Valor | Suma>) =>
-  Object.entries(fila).flatMap(([c, v]) =>
-    typeof v === 'string'
-      ? [`  IF EMPTY(gg_err) AND LEN(${texto(v)}) > FSIZE(${texto(c)}, ${texto(alias)})`, `    gg_err = ${texto(`${tabla}.${c}: el texto es más largo que el campo`)}`, '  ENDIF']
-      : [])
+function controlLargos(plan: Plan): string[] {
+  const porTabla = new Map<string, [string, string][]>()
+  for (const p of plan.pasos) {
+    const fila = p.tipo === 'alta' ? p.fila : p.tipo === 'cambio' ? p.campos : null
+    if (!fila) continue
+    const t = tablaValida(p.tabla)
+    for (const [c, v] of Object.entries(fila)) if (typeof v === 'string') porTabla.set(t, [...(porTabla.get(t) ?? []), [campoValido(c), v]])
+  }
+  return [...porTabla].flatMap(([t, campos], n) => [
+    `* largos de ${t}`,
+    'IF EMPTY(gg_err)',
+    `  USE ${t} IN 0 SHARED AGAIN ALIAS gg_l${n}`,
+    ...campos.flatMap(([c, v]) => [
+      `  IF EMPTY(gg_err) AND LEN(${texto(v)}) > FSIZE(${texto(c)}, 'gg_l${n}')`,
+      `    gg_err = ${texto(`${t}.${c}: el texto es más largo que el campo`)}`,
+      '  ENDIF',
+    ]),
+    `  USE IN SELECT('gg_l${n}')`,
+    'ENDIF',
+  ])
+}
 
 /** Valor de un REPLACE: una suma se aplica sobre lo que tiene el registro en ese momento. */
 const asignacion = (campo: string, v: Valor | Suma) => (esSuma(v) ? `${campo} WITH ${campo} + ${numero(v.suma)}` : `${campo} WITH ${valor(v)}`)
@@ -97,6 +114,7 @@ export function scriptVfp(plan: Plan): string {
     'SET SAFETY OFF',
     'SET NULL OFF',
     'ON ERROR gg_err = IIF(EMPTY(gg_err), MESSAGE(), gg_err)',
+    ...controlLargos(plan),
   ]
   const abiertas = new Set<string>()
   // Cambios a restaurar si algo falla (en orden inverso) y las variables que usan.
@@ -177,7 +195,6 @@ export function scriptVfp(plan: Plan): string {
         `* cambio en ${t}`,
         'IF EMPTY(gg_err)',
         `  USE ${t} IN 0 SHARED AGAIN ALIAS ${alias}`,
-        ...controlLargos(alias, t, p.campos),
         ...donde.map(([c, v], n) =>
           typeof v === 'number' ? `  ${claves[n]} = ${numero(v)}` : `  ${claves[n]} = PADR(${texto(v)}, LEN(${alias}.${campoValido(c)}))`),
         `  SELECT ${alias}`,
@@ -214,9 +231,9 @@ export function scriptVfp(plan: Plan): string {
       l.push(
         'IF EMPTY(gg_err)',
         `  IF !USED(${texto(t)})`,
-        `    USE ${t} IN 0 SHARED`,
+        // Puede estar abierta con otro alias por un paso anterior (siguiente, cambio): sin AGAIN, "File is in use".
+        `    USE ${t} IN 0 SHARED AGAIN ALIAS ${t}`,
         '  ENDIF',
-        ...controlLargos(t, t, p.fila),
         '  IF EMPTY(gg_err)',
         `    INSERT INTO ${t} (${campos.join(', ')}) VALUES (${campos.map((c) => valor(p.fila[c])).join(', ')})`,
         '  ENDIF',

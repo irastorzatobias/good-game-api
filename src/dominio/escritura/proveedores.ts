@@ -6,7 +6,7 @@ import { CLAVE_DOC, formatear } from '../../escritor/plan.ts'
 import { hoy } from '../../fechas.ts'
 import { HttpError } from '../../http.ts'
 import type { Deps } from '../deps.ts'
-import { contexto, ejecutar, fecha, lista, numero, texto, type Contexto } from './comun.ts'
+import { contexto, ejecutar, fecha, lista, numero, texto, type Contexto, USUARIO_SISTEMA } from './comun.ts'
 import { aplicar } from './cuentaCorriente.ts'
 import { cuentaProveedor } from './lecturas.ts'
 
@@ -93,7 +93,7 @@ export async function pagoProveedorEnSistema(d: Deps, admin: string, body: Recor
     aplicaciones.push({ tipo: 'AF', numero: 'SALDO A FAVOR', importe: -af, comprobante: false, neto: netoCancelado(-af) })
   }
   const { contadores } = await ejecutar(c, () => planPagoProveedor({
-    cuenta, nombre: String(p.PR_NOMBRE), fecha: dia, fechaCaja: dia, usuario: 'API', terminal: c.e.terminal, pagos, aplicaciones,
+    cuenta, nombre: String(p.PR_NOMBRE), fecha: dia, fechaCaja: dia, usuario: USUARIO_SISTEMA, terminal: c.e.terminal, pagos, aplicaciones,
   }))
   return {
     clave: formatear(contadores.clave, CLAVE_DOC), numero: contadores.numero, cuenta,

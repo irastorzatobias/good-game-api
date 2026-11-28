@@ -9,7 +9,7 @@ import { HttpError } from '../../http.ts'
 import { cod, type Consultas } from '../../sistema/consultas.ts'
 import type { Terminal } from '../../sistema/terminal.ts'
 import type { Deps } from '../deps.ts'
-import { contexto, ejecutar } from './comun.ts'
+import { contexto, ejecutar, USUARIO_SISTEMA } from './comun.ts'
 
 /** Punto de venta de las NV del local: X0004-… (el 0002 es solo de Mariano). */
 const PUNTO_DE_VENTA = '0004'
@@ -68,8 +68,8 @@ export async function escribirNotaDeVenta(escritor: Escritor, entrada: EntradaNv
 function pedido(admin: string, body: Record<string, unknown>, observacion: string): PedidoNv {
   return {
     cuenta: String(body.cuenta ?? ''),
-    usuario: 'API',
-    observacion: String(body.observacion ?? `${observacion} (${admin})`).slice(0, 60),
+    usuario: USUARIO_SISTEMA,
+    observacion: String(body.observacion ?? `${observacion} (${admin})`).slice(0, 25), // DOC_OBSERV es C(25)
     renglones: Array.isArray(body.renglones) ? (body.renglones as PedidoNv['renglones']) : [],
   }
 }
@@ -84,6 +84,6 @@ export async function notaDeVentaEnSistema(d: Deps, admin: string, body: Record<
 /** POST /admin/sistema/presupuestos — mismo body que la NV: precios del sistema, sin tocar caja ni stock. */
 export async function presupuestoEnSistema(d: Deps, admin: string, body: Record<string, unknown>) {
   const c = contexto(d, admin)
-  const entrada = entradaNotaDeVenta(d.sistema, c.e.terminal, pedido(admin, body, 'Presupuesto desde la API'))
+  const entrada = entradaNotaDeVenta(d.sistema, c.e.terminal, pedido(admin, body, 'Presupuesto API'))
   return registrada(entrada, (await ejecutar(c, () => planPresupuesto(entrada))).contadores)
 }

@@ -37,12 +37,12 @@ export type EntradaIngreso = {
 
 export function planIngresoOrden(e: EntradaIngreso): Plan {
   if (!e.falla.trim()) throw new Error('Falta la falla del equipo')
-  const pasos: Paso[] = [{ tipo: 'siguiente', nombre: 'orden', tabla: 'ord_repa', campo: 'OR_NUMERO_', tag: 'OR_NUMERO_' }]
+  const pasos: Paso[] = [{ tipo: 'siguiente', nombre: 'orden', tabla: 'ord_repa', campo: 'OR_NUMERO_', tag: 'NUMERO' }]
   let equipo: Valor
   if ('numero' in e.equipo) {
     equipo = str(e.equipo.numero, 8)
   } else {
-    pasos.push({ tipo: 'siguiente', nombre: 'equipo', tabla: 'equipos', campo: 'EQ_NUMERO_', tag: 'EQ_NUMERO_' })
+    pasos.push({ tipo: 'siguiente', nombre: 'equipo', tabla: 'equipos', campo: 'EQ_NUMERO_', tag: 'NUMERO' })
     equipo = { contador: 'equipo', formato: NUM8 }
     pasos.push({
       tipo: 'alta',

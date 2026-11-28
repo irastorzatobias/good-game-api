@@ -6,7 +6,7 @@ import { CLAVE_DOC, formatear } from '../../escritor/plan.ts'
 import { hoy } from '../../fechas.ts'
 import { HttpError } from '../../http.ts'
 import type { Deps } from '../deps.ts'
-import { contexto, ejecutar, fecha, lista, numero, texto, type Contexto } from './comun.ts'
+import { contexto, ejecutar, fecha, lista, numero, texto, type Contexto, USUARIO_SISTEMA } from './comun.ts'
 import { aplicar } from './cuentaCorriente.ts'
 
 function pago(c: Contexto, p: Record<string, unknown>): Pago {
@@ -63,7 +63,7 @@ export async function reciboEnSistema(d: Deps, admin: string, body: Record<strin
   const pagos = lista(body, 'pagos').map((p) => pago(c, p))
   const aplicadas = aplicar(body, c.leer.pendientes('C', cuenta))
   const { contadores } = await ejecutar(c, () => planRecibo({
-    cuenta, nombre: String(cliente.CLI_NOMBRE), fecha: dia, fechaCaja: dia, usuario: 'API', terminal: c.e.terminal, pagos,
+    cuenta, nombre: String(cliente.CLI_NOMBRE), fecha: dia, fechaCaja: dia, usuario: USUARIO_SISTEMA, terminal: c.e.terminal, pagos,
     aplicaciones: aplicadas.map((a) => ({ tipo: a.pendiente.tipo, numero: a.pendiente.numero, importe: a.importe, saldado: a.saldado })),
   }))
   return { clave: formatear(contadores.clave, CLAVE_DOC), numero: contadores.numero, cuenta, saldados: aplicadas.filter((a) => a.saldado).map((a) => `${a.pendiente.tipo} ${a.pendiente.numero}`) }

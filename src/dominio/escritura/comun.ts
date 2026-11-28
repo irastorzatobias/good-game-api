@@ -15,6 +15,12 @@ import { Lecturas } from './lecturas.ts'
  */
 export type Escritura = { escritor: Escritor; terminal: Terminal; sistema: Sistema }
 
+/**
+ * El usuario con el que graba la API (DOC_USUARI, como Sis_User_ en sistema.exe). Por ahora uno solo para todo el panel:
+ * en los listados del sistema se distingue lo cargado desde la API.
+ */
+export const USUARIO_SISTEMA = 'API'
+
 /** Lo que necesita cada operación: la escritura y las lecturas de su carpeta. */
 export type Contexto = { e: Escritura; leer: Lecturas; admin: string }
 

@@ -2,7 +2,7 @@
 // cmdAdd.Click).
 //
 // Alta: código = el último de la sucursal + 1 (índice CLI_CODIGO: Seek del prefijo siguiente y Skip -1), escrito como
-// sucursal + Str(n, 6); condición de venta "3". El resto lo completa el usuario en la ficha. La localidad sale de
+// sucursal + Str(n, 6); condición de venta "3"; condición de IVA obligatoria. El resto lo completa el usuario en la ficha. La localidad sale de
 // pueblos (PB_CODI → CLI_CODLOC, nombre, código postal y característica telefónica) y la provincia de provinc.
 // Los clientes nuevos guardan el DNI en CLI_CUIT__ (CLI_DNI_ quedó de versiones viejas).
 // Modificación: los campos de la ficha, sobre el registro del cliente.
@@ -65,6 +65,8 @@ function campos(f: FichaCliente): Record<string, Valor> {
 export function planAltaCliente(f: FichaCliente, sucursal: string): Plan {
   if (!f.nombre?.trim()) throw new Error('Falta el nombre del cliente')
   if (!f.localidad) throw new Error('Falta la localidad del cliente')
+  // Obligatoria en la ficha de sistema.exe: sin ella el ABM muestra otra condición y marca el CUIT como inválido.
+  if (f.tipoIva === undefined) throw new Error('Falta la condición de IVA del cliente')
   return {
     accion: 'alta de cliente',
     pasos: [

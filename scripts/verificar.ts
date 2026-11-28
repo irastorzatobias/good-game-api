@@ -8,9 +8,12 @@ import { Datos, informar } from './verificar/comun.ts'
 import { casosVenta } from './verificar/ventas.ts'
 import { casosAjuste, casosCotizacion } from './verificar/stock.ts'
 import { casosAltaCliente } from './verificar/clientes.ts'
+import { casosIngresoOrden } from './verificar/servicio.ts'
 
 // DOC_PAGADO / DOC_ANULED: estado posterior a la carga (se cobra, se anula); no lo escribe la acción.
 const ESTADO_DOC = ['DOC_PAGADO', 'DOC_ANULED']
+const ORDEN_DESPUES = ['OR_ESTADO_', 'OR_TECNICO', 'OR_FEC_INI', 'OR_HOR_INI', 'OR_FEC_FIN', 'OR_HOR_FIN', 'OR_FEC_ENT', 'OR_HOR_ENT', 'OR_PRE_TOT',
+  'OR_FACTURA', 'OR_OBSREP1', 'OR_OBSREP2', 'OR_OBSREP3', 'OR_I_MOBRA', 'OR_IMOCOBR', 'OR_OBSPRE1', 'OR_OBSPRE2', 'OR_OBSPRE3', 'OR_OBSPRE4', 'OR_OBSERVA']
 const CLIENTE_DESPUES = ['CLI_VENDE', 'CLI_LISTA', 'CLI_L_CRED', 'CLI_PLAZO_', 'CLI_TIPCLI', 'CLI_CLACLI', 'CLI_CRITER', 'CLI_ACTIVO', 'CLI_MARCA_', 'CLI_F_ADEU', 'CLI_F_VENC', 'CLI_ENCARG', 'CLI_INGB', 'CLI_TINGB']
 
 const ACCIONES: Record<string, (d: Datos, desde: string) => number> = {
@@ -20,6 +23,8 @@ const ACCIONES: Record<string, (d: Datos, desde: string) => number> = {
   ajuste: (d, desde) => informar(`Ajustes de stock desde ${desde}`, casosAjuste(d, desde), { ignorar: ['AS_FEC_DEV', 'AS_PROVEED', 'AS_DESCRIP', 'AS_COMENTA'] }),
   cotizacion: (d, desde) => informar(`Cotizaciones desde ${desde}`, casosCotizacion(d, desde)),
   // Lo que se carga después del alta en la ficha (vendedor, lista, crédito, clasificación) no es parte del alta.
+  // Lo que la orden recibe después del ingreso (técnico, fechas de taller, presupuesto, informe, factura, estado).
+  orden: (d, desde) => informar(`Órdenes ingresadas desde ${desde}`, casosIngresoOrden(d, desde), { ignorar: ORDEN_DESPUES }),
   cliente: (d) => informar('Últimos 300 clientes', casosAltaCliente(d), { ignorar: CLIENTE_DESPUES }),
 }
 

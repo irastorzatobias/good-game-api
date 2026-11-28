@@ -155,36 +155,36 @@ operación real hecha en sistema.exe, con la cuenta de prueba.
 | Acción | Uso 2026 | Qué escribe | Estado |
 |---|---|---|---|
 | Nota de venta (NV) | 1.735 (145 anuladas) | `docum`, `doccuer`, `doctexto`; `codemstr`, `numeros.N_NOTAVTA`. No toca caja, pagos ni stock. Editar = borrar y reescribir con la misma clave. | **Escribe.** Receta 95% idéntica a las NV reales; huella sobre copia OK (2026-11-27). Falta verla en sistema.exe y confirmar `DOC_PAGADO`. |
-| Presupuesto (PR) | 846 | Igual que la NV con `numeros.N_PRESUP`. | Siguiente: misma receta, otro contador. |
+| Presupuesto (PR) | 846 | Igual que la NV con `numeros.N_PRESUP`. | **Escribe.** Misma receta que la NV, con su contador. Backtest 95%. |
 | Factura contado (FE) / cta. cte. (FC) | 949 / 1.045 | `docum`, `doccuer`, `fe_cabecera`/`fe_cuerpo` (CAE de AFIP), `numeros.N_FE_FAC_A/B`, stock (`articulo.AR_CANT`), `caja` (concepto 1), `for_pago`, `mov_tarj`, `cheques`. | Pendiente. Lo más difícil: AFIP. |
-| Recibo de cobranza (RE) | 956 | `docum` RE, `recibos` (qué comprobantes cancela), `for_pago`, `caja` (concepto 2), `cheques`/`mov_tarj` según el medio. | Pendiente. |
+| Recibo de cobranza (RE) | 956 | `docum` RE, `recibos` (qué comprobantes cancela), `for_pago`, `caja` (concepto 2), `cheques`/`mov_tarj` según el medio. | **Escribe** (`acciones/recibo.ts`): efectivo, cheques, tarjetas, transferencias. Backtest 93%. Anularlo: pendiente de huella. |
 | N. de crédito / débito (NC, CE, ND) | 61 | Como la factura, con `N_FE_CRE_*`/`N_FE_DEB_*`. | Pendiente (fiscal). |
 | Saldo anterior (AN) | 44 (clientes y proveedores) | `docum` AN: un registro con el importe con signo, `DOC_NRODOC` "X" + fecha y hora de carga, `DOC_CLAVE_` sucursal + "@" + número de registro. | **Escribe** (`acciones/saldoAnterior.ts`). Backtest 100%; probado con wine. |
-| Alta / edición de cliente | 2.490 clientes | `clientes`. | Pendiente. |
+| Alta / edición de cliente | 2.490 clientes | `clientes`. | **Escribe** (`acciones/cliente.ts`). Backtest de altas 98%. |
 
 ### Servicio técnico
 
 | Acción | Uso 2026 | Qué escribe | Estado |
 |---|---|---|---|
-| Orden de reparación | 1.134 | `ord_repa`, `equipos`, `or_mater` (materiales), `or_matnn` (notas). Estados `DD` en depósito → `XX` en reparación → `RR` reparada → `EE` entregada (`AA` anulada). Al facturar, `ord_fact` une la orden con el comprobante. | Pendiente. La app ya la lee. |
+| Orden de reparación | 1.134 | `ord_repa`, `equipos`, `or_mater` (materiales), `or_matnn` (notas). Estados `DD` en depósito → `XX` en reparación → `RR` reparada → `EE` entregada (`AA` anulada). Al facturar, `ord_fact` une la orden con el comprobante. | **Escribe** ingreso, pasos del taller y materiales (`acciones/ordenReparacion.ts`). Backtest de ingresos 98%. |
 
 ### Proveedores
 
 | Acción | Uso 2026 | Qué escribe | Estado |
 |---|---|---|---|
 | Compra o gasto (FC/NC/ND cta. cte., FE/CE/DE contado) | 424 | `docum` P (netos por tasa, percepción, no gravado), `doccuer` y stock si es mercadería; de contado, `caja` (concepto 3/24/12) y formas de pago (`for_pago`, `cheques`, `chqprop`). Sin AFIP. | **Escribe** (`acciones/compra.ts`). Backtest 90% idéntico; probado con wine (2026-11-28). |
-| Pago a proveedor (RE de proveedor) | 258 | `recibos`, `for_pago`, `caja` (concepto 4), `chqprop` (cheques propios). | Pendiente. |
+| Pago a proveedor (RE de proveedor) | 258 | `recibos`, `for_pago`, `caja` (concepto 4), `chqprop` (cheques propios). | **Escribe** (`acciones/pagoProveedor.ts`). Backtest 97%. Rechaza proveedores con retención de ganancias; anularla: pendiente de huella. |
 
 ### Caja, bancos y tarjetas
 
 | Acción | Uso 2026 | Qué escribe | Estado |
 |---|---|---|---|
-| Movimiento manual de caja | ~670 | `caja`: retiro a caja general (10), gastos varios (12), anticipo de sueldo (6), devolución de dinero (19), ingreso de caja general (7). | Pendiente. Fácil. |
+| Movimiento manual de caja | ~670 | `caja`: retiro a caja general (10), gastos varios (12), anticipo de sueldo (6), devolución de dinero (19), ingreso de caja general (7). | **Escribe** (`acciones/movimientoCaja.ts`). Backtest 99%. |
 | Cierre de caja | 211 | `sal_caja`: la caja abierta queda cerrada hasta hoy con los acumulados (anterior + movimientos) y los cheques en cartera. `saldocaj` no se usa desde 2010. La caja siguiente la abre sistema.exe. | **Escribe** (`acciones/cierreCaja.ts`), con vista previa. Backtest 73% (el resto, cajas editadas después); probado con wine. |
 | Depósito bancario | 2.761 | `deposito`, `dep_cuer`, `caja` (concepto 11); contador `code_dep`; cupones y cheques quedan depositados. | **Escribe** (`acciones/deposito.ts`). Backtest 97% idéntico; probado con wine (2026-11-28). |
-| Cheques de terceros | 289 recibidos, 284 entregados | `cheques` (entrada con el cobro; salida con `ch_fecsa`/`ch_salid`). | Pendiente. |
-| Cupones de tarjeta | 2.507 | `mov_tarj`, generados por cobros con tarjeta. | Pendiente, con la venta. |
-| Conciliación bancaria / cheques propios | 3.368 / 871 | `conciliaciones_bancarias`, `chqprop`. | Pendiente. |
+| Cheques de terceros | 289 recibidos, 284 entregados | `cheques` (entrada con el cobro; salida con `ch_fecsa`/`ch_salid`). | **Escribe**: entran con el recibo, salen con la orden de pago, la compra de contado o el depósito. |
+| Cupones de tarjeta | 2.507 | `mov_tarj`, generados por cobros con tarjeta. | **Escribe**: entran con el recibo y salen con el depósito. Con la factura, pendiente (AFIP). |
+| Conciliación bancaria / cheques propios | 3.368 / 871 | `conciliaciones_bancarias`, `chqprop`. | Cheques propios: **escribe** con la orden de pago y la compra de contado. Conciliación: pendiente de huella (abajo). |
 
 Los códigos de `for_pago.FP_T_PAGO` (T, C, E, V, P, D, O, G, I, U, R...) se decodifican con las huellas de cobros.
 
@@ -192,9 +192,9 @@ Los códigos de `for_pago.FP_T_PAGO` (T, C, E, V, P, D, O, G, I, U, R...) se dec
 
 | Acción | Uso 2026 | Qué escribe | Estado |
 |---|---|---|---|
-| Ajuste de stock | 186 | `ajustock`, `articulo.AR_CANT`. Anular: `AS_ANULED_` .T. y resta la cantidad del stock (código del botón Anular). | **Escribe**, y anula. |
+| Ajuste de stock | 186 | `ajustock`, `articulo.AR_CANT`. Anular: `AS_ANULED_` .T. y resta la cantidad del stock (código del botón Anular). | **Escribe**, y anula. Backtest 99%. |
 | Actualización de precios | 8.755 cambios | `articulo` (costo y listas; no `AR_PVEN`). `histprec` es una foto aparte de `AR_PVEN`, no de esta acción. | **Escribe** por proveedor o rubro, de a 300 (`acciones/articulo.ts`). Probado con wine. |
-| Cotización del dólar | 4 | `dolar_cotiz`. | Pendiente. Fácil. |
+| Cotización del dólar | 4 | `dolar_cotiz`. | **Escribe** (`acciones/cotizacion.ts`). Backtest 100%. |
 | Alta / edición de artículo | — | `articulo`. | **Escribe.** Backtest de altas 64% idéntico (difiere `AR_PVEN` viejo y `AR_USA_`); probado con wine. |
 
 | Alta / edición de proveedor | 8 altas en 2026 | `proveedo` (código siguiente por sucursal, `PR_CLASPRO` "P", localidad de `pueblos`). | **Escribe** (`acciones/proveedor.ts`). Backtest 88%; probado con wine. |

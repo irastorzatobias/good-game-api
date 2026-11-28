@@ -6,7 +6,7 @@
 // agregar (lo mismo que hace sistema.exe al corregir un comprobante) y devuelve el error.
 // Un contador ya avanzado no se devuelve: queda un número salteado, nunca uno repetido.
 
-import { esContador, esFecha, esRegistro, esSuma, type Formato, type Plan, type Suma, type Valor } from './plan.ts'
+import { esContador, esFecha, esRegistro, esSuma, type Donde, type Formato, type Plan, type Suma, type Valor } from './plan.ts'
 
 /** Literal de texto de FoxPro: elige un delimitador que no aparezca en el texto. */
 export function texto(s: string): string {
@@ -27,7 +27,8 @@ const variable = (nombre: string) => {
   return `m.gg_${nombre}`
 }
 
-const formato = (f: Formato, v: string) => `gg_num(${v}, ${f.base}, ${f.largo}, ${texto(f.relleno)}, ${texto(f.prefijo)})`
+const formato = (f: Formato, v: string) =>
+  `gg_num(${v}, ${f.base}, ${f.largo}, ${texto(f.relleno)}, ${texto(f.prefijo)})${f.sufijo ? ` + ${texto(f.sufijo)}` : ''}`
 
 function valor(v: Valor): string {
   if (typeof v === 'string') return texto(v)
@@ -83,6 +84,33 @@ function controlLargos(plan: Plan): string[] {
   ])
 }
 
+/**
+ * Deja `alias` en el ÚNICO registro vigente que coincide con `donde`; si no hay ninguno o hay más de uno, anota el error
+ * (nunca se toca un registro que no sea el esperado). El texto se compara con el largo del campo.
+ */
+function ubicar(alias: string, t: string, donde: Donde, i: number) {
+  const pares = Object.entries(donde)
+  const claves = pares.map((_, n) => `lcK${i}_${n}`)
+  const lineas = [
+    ...pares.map(([c, v], n) =>
+      typeof v === "number" ? `  ${claves[n]} = ${numero(v)}` : `  ${claves[n]} = PADR(${texto(String(v))}, LEN(${alias}.${campoValido(c)}))`),
+    `  SELECT ${alias}`,
+    `  LOCATE FOR ${pares.map(([c], n) => `${campoValido(c)} == m.${claves[n]}`).join(' AND ')} AND !DELETED()`,
+    '  IF !FOUND()',
+    `    gg_err = ${texto(`No se encontró el registro en ${t}`)}`,
+    '  ELSE',
+    `    lnU${i} = RECNO()`,
+    '    CONTINUE',
+    '    IF FOUND()',
+    `      gg_err = ${texto(`Hay más de un registro que coincide en ${t}`)}`,
+    '    ELSE',
+    `      GO lnU${i}`,
+    '    ENDIF',
+    '  ENDIF',
+  ]
+  return { lineas, locales: [`lnU${i}`, ...claves] }
+}
+
 /** Valor de un REPLACE: una suma se aplica sobre lo que tiene el registro en ese momento. */
 const asignacion = (campo: string, v: Valor | Suma) => (esSuma(v) ? `${campo} WITH ${campo} + ${numero(v.suma)}` : `${campo} WITH ${valor(v)}`)
 
@@ -125,11 +153,13 @@ export function scriptVfp(plan: Plan): string {
     if (p.tipo === 'contador') {
       const alias = `gg_k${i}`
       const v = variable(p.nombre)
+      const u = p.donde ? ubicar(alias, tablaValida(p.tabla), p.donde, i) : null
+      if (u) locales.push(...u.locales)
       l.push(
         `* contador ${p.nombre}: ${p.tabla}.${p.campo}`,
         'IF EMPTY(gg_err)',
         `  USE ${tablaValida(p.tabla)} IN 0 SHARED AGAIN ALIAS ${alias}`,
-        `  GO TOP IN ${alias}`,
+        ...(u ? u.lineas : [`  GO TOP IN ${alias}`]),
         `  IF EMPTY(gg_err) AND !RLOCK('${alias}')`,
         `    gg_err = ${texto(`No se pudo bloquear ${p.tabla}: otra terminal lo tiene tomado`)}`,
         '  ENDIF',
@@ -177,7 +207,8 @@ export function scriptVfp(plan: Plan): string {
             '  ELSE',
             '    SKIP -1',
             '  ENDIF',
-            `  ${v} = 1 + IIF(!BOF() AND !EOF() AND LEFT(${campoValido(p.campo)}, ${p.prefijo.length}) == ${texto(p.prefijo)}, VAL(SUBSTR(${campoValido(p.campo)}, ${p.prefijo.length + 1})), 0)`,
+            // El prefijo es el de la clave del índice (el código de cliente lo lleva adentro; el de artículo, en AR_SUCU).
+            `  ${v} = 1 + IIF(!BOF() AND !EOF() AND LEFT(EVALUATE(KEY()), ${p.prefijo.length}) == ${texto(p.prefijo)}, VAL(SUBSTR(EVALUATE(KEY()), ${p.prefijo.length + 1})), 0)`,
           ]
           : [`  GO BOTTOM IN ${alias}`, `  ${v} = 1 + IIF(EOF('${alias}'), 0, VAL(TRANSFORM(${alias}.${campoValido(p.campo)})))`]),
         'ENDIF',
@@ -188,39 +219,27 @@ export function scriptVfp(plan: Plan): string {
       const t = tablaValida(p.tabla)
       const alias = `gg_c${i}`
       const campos = Object.keys(p.campos).map(campoValido)
-      const donde = Object.entries(p.donde)
-      if (!donde.length || !campos.length) throw new Error(`Cambio en ${t} sin registro o sin campos`)
-      const claves = donde.map(([c], n) => `lcK${i}_${n}`)
+      if (!Object.keys(p.donde).length || !campos.length) throw new Error(`Cambio en ${t} sin registro o sin campos`)
+      const u = ubicar(alias, t, p.donde, i)
       l.push(
         `* cambio en ${t}`,
         'IF EMPTY(gg_err)',
         `  USE ${t} IN 0 SHARED AGAIN ALIAS ${alias}`,
-        ...donde.map(([c, v], n) =>
-          typeof v === 'number' ? `  ${claves[n]} = ${numero(v)}` : `  ${claves[n]} = PADR(${texto(v)}, LEN(${alias}.${campoValido(c)}))`),
-        `  SELECT ${alias}`,
-        `  LOCATE FOR ${donde.map(([c], n) => `${c} == m.${claves[n]}`).join(' AND ')} AND !DELETED()`,
-        '  IF !FOUND()',
-        `    gg_err = ${texto(`No se encontró el registro a cambiar en ${t}`)}`,
-        '  ELSE',
-        `    lnRec${i} = RECNO()`,
-        '    CONTINUE',
-        '    IF FOUND()',
-        `      gg_err = ${texto(`Hay más de un registro que coincide en ${t}`)}`,
+        ...u.lineas,
+        '  IF EMPTY(gg_err)',
+        `    lnRec${i} = RECNO('${alias}')`,
+        `    IF !RLOCK('${alias}')`,
+        `      gg_err = ${texto(`No se pudo bloquear ${t}: otra terminal lo tiene tomado`)}`,
         '    ELSE',
-        `      GO lnRec${i}`,
-        `      IF !RLOCK('${alias}')`,
-        `        gg_err = ${texto(`No se pudo bloquear ${t}: otra terminal lo tiene tomado`)}`,
-        '      ELSE',
-        `        SCATTER FIELDS ${campos.join(', ')} TO laV${i}`,
-        `        REPLACE ${campos.map((c) => asignacion(c, p.campos[c])).join(', ')} IN ${alias}`,
-        `        llHecho${i} = EMPTY(gg_err)`,
-        '      ENDIF',
+        `      SCATTER FIELDS ${campos.join(', ')} TO laV${i}`,
+        `      REPLACE ${campos.map((c) => asignacion(c, p.campos[c])).join(', ')} IN ${alias}`,
+        `      llHecho${i} = EMPTY(gg_err)`,
         '    ENDIF',
         '  ENDIF',
         'ENDIF',
       )
       deshacer.unshift(`IF llHecho${i}`, `  SELECT ${alias}`, `  GO lnRec${i}`, `  GATHER FROM laV${i} FIELDS ${campos.join(', ')}`, 'ENDIF')
-      locales.push(`lnRec${i}`, `llHecho${i}`, `laV${i}[1]`, ...claves)
+      locales.push(`lnRec${i}`, `llHecho${i}`, `laV${i}[1]`, ...u.locales)
       iniciales.push(`llHecho${i} = .F.`)
       abiertas.add(alias)
     } else {

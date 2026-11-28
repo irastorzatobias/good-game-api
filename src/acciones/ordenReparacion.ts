@@ -13,7 +13,7 @@ const NUM8 = { base: 10, largo: 8, relleno: ' ', prefijo: '' } as const
 const str = (n: number | string, largo: number) => String(n).trim().padStart(largo)
 
 export type EquipoNuevo = {
-  /** PRODUCTO.PR_CODIGO (tipo de equipo: notebook, impresora...). */
+  /** PRODMARC.PR_CODART: el modelo (artículo + marca) que eligen en sistema.exe; no es PRODUCTO.PR_CODIGO. */
   producto: string
   serie?: string
   color?: string

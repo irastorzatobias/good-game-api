@@ -5,8 +5,11 @@
 // Los contadores del sistema (codemstr.DOC_CLAV, numeros.N_*) guardan el PRÓXIMO valor a usar: el escritor lo lee,
 // lo usa y lo avanza en uno mientras lo tiene bloqueado.
 
-/** Cómo se escribe un contador dentro de un campo: base, largo, relleno a la izquierda y prefijo. */
-export type Formato = { base: 10 | 16; largo: number; relleno: ' ' | '0'; prefijo: string }
+/**
+ * Cómo se escribe un contador dentro de un campo: base, largo, relleno a la izquierda, prefijo y, si hace falta, un texto
+ * después (el destino de un cheque depositado: "Bol" + Str(boleta, 10) + ", Bco 1").
+ */
+export type Formato = { base: 10 | 16; largo: number; relleno: ' ' | '0'; prefijo: string; sufijo?: string }
 
 /** Valor de un campo. Las fechas van marcadas porque FoxPro las escribe distinto que el texto. */
 export type Valor =
@@ -26,15 +29,21 @@ export type Suma = { suma: number }
 export type Donde = Record<string, string | number>
 
 export type Paso =
-  /** Reserva el próximo valor de un contador (tabla de un solo registro) y lo deja con ese nombre para los campos. */
-  | { tipo: 'contador'; nombre: string; tabla: string; campo: string }
+  /**
+   * Reserva el próximo valor de un contador y lo deja con ese nombre para los campos. El contador está en una tabla de
+   * un solo registro o, con `donde`, en el registro que coincide (el número de boleta de cada banco).
+   */
+  | { tipo: 'contador'; nombre: string; tabla: string; campo: string; donde?: Donde }
   /**
    * Número siguiente al más alto de una tabla (el último por el índice `tag`), como hace sistema.exe con los números que
    * no tienen contador (ajustes de stock, órdenes): Go Bottom y uno más. `campo` puede ser numérico o texto con el número.
    */
   | {
     tipo: 'siguiente'; nombre: string; tabla: string; campo: string; tag?: string
-    /** Solo entre los valores que empiezan así (el código de cliente: sucursal + número); el número es lo que sigue. */
+    /**
+     * Solo entre las claves del índice que empiezan así (el código de cliente: sucursal + número; el de artículo:
+     * AR_SUCU + AR_CODI); el número es lo que sigue al prefijo en la clave.
+     */
     prefijo?: string
     /**
      * Numeración que vuelve a empezar por período (los movimientos de caja por día, los cheques por mes): el más alto
@@ -62,13 +71,14 @@ export const esSuma = (v: Valor | Suma): v is Suma => typeof v === 'object' && '
 
 /** Escribe un número con un formato. El escritor de FoxPro hace exactamente lo mismo (gg_num en vfp.ts). */
 export function formatear(n: number, f: Formato): string {
-  return f.prefijo + Math.trunc(n).toString(f.base).toUpperCase().padStart(f.largo, f.relleno)
+  return f.prefijo + Math.trunc(n).toString(f.base).toUpperCase().padStart(f.largo, f.relleno) + (f.sufijo ?? '')
 }
 
 /** Lee un valor formateado (la inversa de formatear), o null si no tiene ese formato. */
 export function leerFormato(s: string, f: Formato): number | null {
-  if (!s.startsWith(f.prefijo)) return null
-  const resto = s.slice(f.prefijo.length).trim()
+  const sufijo = f.sufijo ?? ''
+  if (!s.startsWith(f.prefijo) || !s.endsWith(sufijo)) return null
+  const resto = s.slice(f.prefijo.length, s.length - sufijo.length).trim()
   const n = parseInt(resto, f.base)
   return Number.isFinite(n) && formatear(n, f) === s ? n : null
 }

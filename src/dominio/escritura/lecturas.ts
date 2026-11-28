@@ -21,6 +21,9 @@ export type Pendiente = {
   haber: boolean
 }
 
+/** Un modelo de equipo del servicio técnico (ver Lecturas.modelos). */
+export type Modelo = { codigo: string; nombre: string; tipo: string; marca: string }
+
 const r2 = (n: number) => Math.round(n * 100) / 100
 
 /** La cuenta de un proveedor en docum: PR_SUCURS + Str(PR_CODIGO, 6) ("1     7"). */
@@ -95,6 +98,20 @@ export class Lecturas {
   bancos() {
     return this.todas('bancos', (f) => f('BA_DISABLE') !== 'T')
   }
+  /** Rubros, subrubros y sub-subrubros de los artículos (los códigos son números; en el artículo, Str(n, 3)). */
+  rubros() {
+    return this.todas('rubros')
+  }
+  subrubros() {
+    return this.todas('subrubro')
+  }
+  subsubrubros() {
+    return this.todas('subsubr', (f) => f('DELETED') !== 'T')
+  }
+  /** Artículos de la sucursal con datos que cumplen `filtro`. */
+  articulosDe(sucursal: string, filtro: (a: Fila) => boolean) {
+    return this.todas('articulo', (f) => f('AR_SUCU') === sucursal && f('AR_DESC') !== '').filter(filtro)
+  }
   /** Artículos de la sucursal (activos o no: un ajuste puede ser de uno sin venta) que contienen todas las palabras. */
   buscarArticulos(sucursal: string, texto: string, max = 40) {
     const palabras = plano(texto).split(/\s+/).filter(Boolean)
@@ -107,8 +124,19 @@ export class Lecturas {
     }
     return r
   }
-  productos() {
-    return this.todas('producto')
+  /**
+   * Los equipos que conoce el servicio técnico, como los elige sistema.exe (el artículo y después su marca): cada
+   * fila de PRODMARC es un modelo, y su PR_CODART es lo que va en EQUIPOS.EQ_PRODUCT. La descripción sale de
+   * PRODITEM, el tipo de PRODUCTO y la marca de MARCAS.
+   */
+  modelos(): Modelo[] {
+    const item = new Map(this.todas('proditem').map((p) => [String(p.PI_CODIGO), String(p.PI_DESCRI)]))
+    const tipo = new Map(this.todas('producto').map((p) => [String(p.PR_CODIGO), String(p.PR_DESCRI)]))
+    const marca = new Map(this.todas('marcas').map((m) => [String(m.MA_CODIGO), String(m.MA_NOMBRE)]))
+    return this.todas('prodmarc').flatMap((m) => {
+      const nombre = item.get(String(m.PR_CODITM))
+      return nombre ? [{ codigo: String(m.PR_CODART), nombre, tipo: tipo.get(String(m.PR_CODPRO)) ?? '', marca: marca.get(String(m.PR_CODMAR)) ?? '' }] : []
+    })
   }
   tecnicos() {
     return this.todas('tecnicos')
@@ -116,8 +144,8 @@ export class Lecturas {
   equiposDe(cliente: string) {
     return this.todas('equipos', (f) => f('EQ_CLIENTE') === cliente.trim())
   }
-  producto(codigo: string) {
-    return this.una('producto', (f) => f('PR_CODIGO') === codigo.trim())
+  modelo(codigo: string) {
+    return this.modelos().find((m) => m.codigo === codigo.trim())
   }
   tecnico(codigo: number) {
     return this.una('tecnicos', (f) => f('TEC_CODIGO') === String(codigo))
@@ -166,6 +194,13 @@ export class Lecturas {
   }
   chequeEnCartera(clave: string) {
     return this.chequesEnCartera().find((c) => String(c.CH_CLAVE_) === clave.trim())
+  }
+
+  // ---- Cupones de tarjeta
+
+  /** Cupones de tarjeta en cartera: todavía no se depositaron (sin destino ni fecha de salida). */
+  cuponesEnCartera() {
+    return this.todas('mov_tarj', (f) => f('CP_DESTIN') === '' && f('CP_FECSAL') === '')
   }
 
   // ---- Caja

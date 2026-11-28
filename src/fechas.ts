@@ -13,3 +13,5 @@ const local = () => {
 export const hoy = () => local().slice(0, 10)
 export const ahora = () => local().slice(0, 16) // YYYY-MM-DDTHH:mm
 export const enDias = (dias: number) => new Date(Date.now() + dias * 864e5).toISOString().slice(0, 10)
+/** Una fecha AAAA-MM-DD corrida `dias` días. */
+export const sumarDias = (fecha: string, dias: number) => new Date(Date.parse(`${fecha}T00:00:00Z`) + dias * 864e5).toISOString().slice(0, 10)

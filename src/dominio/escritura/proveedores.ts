@@ -50,7 +50,7 @@ function pago(c: Contexto, p: Record<string, unknown>, usados: Set<string>): Pag
 
 /** GET /admin/sistema/proveedores — los proveedores con su cuenta en el sistema. */
 export function proveedoresDelSistema(d: Deps, admin: string) {
-  return contexto(d, admin).leer.proveedores().map((p) => ({ cuenta: p.cuenta, nombre: p.PR_NOMBRE, cuit: p.PR_CUIT__, activo: p.PR_ACTIVO }))
+  return contexto(d, admin).leer.proveedores().map((p) => ({ cuenta: p.cuenta, nombre: p.PR_NOMBRE, cuit: p.PR_CUIT__ }))
 }
 
 /** GET /admin/sistema/proveedores/:cuenta/pendientes — lo que se le debe al proveedor. */

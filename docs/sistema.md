@@ -172,7 +172,7 @@ operación real hecha en sistema.exe, con la cuenta de prueba.
 |---|---|---|---|
 | Movimiento manual de caja | ~670 | `caja`: retiro a caja general (10), gastos varios (12), anticipo de sueldo (6), devolución de dinero (19), ingreso de caja general (7). | Pendiente. Fácil. |
 | Cierre de caja | 211 | `sal_caja`, `saldocaj`. | Pendiente. |
-| Depósito bancario | 2.761 | `deposito`, `dep_cuer`, `caja` (concepto 11); contador `code_dep`. Por la cantidad, puede que lo genere solo cada cobro por transferencia: confirmar con huella. | Pendiente. |
+| Depósito bancario | 2.761 | `deposito`, `dep_cuer`, `caja` (concepto 11); contador `code_dep`; cupones y cheques quedan depositados. | **Escribe** (`acciones/deposito.ts`). Backtest 97% idéntico; probado con wine (2026-11-28). |
 | Cheques de terceros | 289 recibidos, 284 entregados | `cheques` (entrada con el cobro; salida con `ch_fecsa`/`ch_salid`). | Pendiente. |
 | Cupones de tarjeta | 2.507 | `mov_tarj`, generados por cobros con tarjeta. | Pendiente, con la venta. |
 | Conciliación bancaria / cheques propios | 3.368 / 871 | `conciliaciones_bancarias`, `chqprop`. | Pendiente. |
@@ -184,9 +184,9 @@ Los códigos de `for_pago.FP_T_PAGO` (T, C, E, V, P, D, O, G, I, U, R...) se dec
 | Acción | Uso 2026 | Qué escribe | Estado |
 |---|---|---|---|
 | Ajuste de stock | 186 | `ajustock`, `articulo.AR_CANT`. | Pendiente. Fácil. |
-| Actualización de precios | 8.755 cambios | `articulo` (listas), `histprec`. | Pendiente. |
+| Actualización de precios | 8.755 cambios | `articulo` (costo y listas; no `AR_PVEN`). `histprec` es una foto aparte de `AR_PVEN`, no de esta acción. | **Escribe** por proveedor o rubro, de a 300 (`acciones/articulo.ts`). Probado con wine. |
 | Cotización del dólar | 4 | `dolar_cotiz`. | Pendiente. Fácil. |
-| Alta / edición de artículo | — | `articulo`. | Pendiente. |
+| Alta / edición de artículo | — | `articulo`. | **Escribe.** Backtest de altas 64% idéntico (difiere `AR_PVEN` viejo y `AR_USA_`); probado con wine. |
 
 Sin uso en 2026: remitos, retenciones, notas de pedido, pagos a empleados, reingresos.
 

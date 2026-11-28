@@ -12,6 +12,9 @@ export function numerosDeAcceso(c: Fila) {
 }
 export const plano = (s: unknown) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
 
+/** Un artículo se vende (en la app y en una NV desde el panel) si está activo, tiene precio de lista y hay stock. */
+export const aLaVenta = (a: Fila) => a.AR_ACTIVO === 'S' && (a.AR_LIS1 as number) > 0 && (a.AR_CANT as number) > 0
+
 export class Consultas {
   private readonly s: Sistema
   private readonly sucursal: string
@@ -67,7 +70,7 @@ export class Consultas {
   }
   /** Lo que el cliente puede comprar: activo, con precio y con stock en la sucursal. */
   articulosVenta() {
-    return [...this.articulos().values()].filter((a) => a.AR_ACTIVO === 'S' && (a.AR_LIS1 as number) > 0 && (a.AR_CANT as number) > 0)
+    return [...this.articulos().values()].filter(aLaVenta)
   }
   /** Solo los rubros que tienen algo a la venta. */
   rubros() {

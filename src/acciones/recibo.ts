@@ -49,11 +49,11 @@ function formaDePago(p: Pago, clave: Valor, maquin: number, soloEfectivo: boolea
         ? { ...base, FP_T_PAGO: 'E', FP_VIEWER: 'EFECTIVO', FP_MAQUINA: 0 }
         : { ...base, FP_T_PAGO: 'E', FP_VIEWER: visor('E', '', '', '', undefined, p.importe) }
     case 'cheque':
-      return { ...base, FP_T_PAGO: 'C', FP_VIEWER: visor('C', p.banco, p.plaza, p.numero, p.fecha, p.importe), FP_CUIT_T_: p.cuitTitular ?? '', FP_NOM_T_: p.titular ?? '' }
+      return { ...base, FP_T_PAGO: 'C', FP_VIEWER: visor('C', p.banco, p.plaza, p.numero, p.fecha, p.importe), FP_CUIT_T_: p.cuitTitular ?? '', FP_NOM_T_: recorte(p.titular ?? '', 20).trimEnd() }
     case 'tarjeta':
       return {
         ...base, FP_T_PAGO: 'T', FP_VIEWER: visor('T', p.tarjeta.nombre, 'CUPON Nº', p.cupon, undefined, p.importe),
-        FP_CUIT_T_: p.documento ?? '', FP_NOM_T_: p.titular ?? '', FP_COD_TAR: p.tarjeta.codigo, FP_COD_BCO: codigo2(p.cuotas ?? 0),
+        FP_CUIT_T_: p.documento ?? '', FP_NOM_T_: recorte(p.titular ?? '', 20).trimEnd(), FP_COD_TAR: p.tarjeta.codigo, FP_COD_BCO: codigo2(p.cuotas ?? 0),
       }
     case 'retencion':
       return { ...base, FP_T_PAGO: p.tipo, FP_VIEWER: visor(p.tipo, 'RETENCION', RETENCION[p.tipo], p.numero, undefined, p.importe) }
@@ -97,7 +97,7 @@ export function planRecibo(e: EntradaRecibo): Plan {
       fila: {
         CH_SUCUR: e.terminal.sucursal, CH_RECIB: comprobante, CH_INTER: { contador: 'interno', mas: i }, CH_FECHA: { fecha: e.fecha },
         CH_FECCH: { fecha: p.fecha }, CH_BANCO: recorte(p.banco, 15).trimEnd(), CH_PLAZA: recorte(p.plaza, 15).trimEnd(), CH_NUMER: recorte(p.numero, 15).trimEnd(),
-        CH_CLIEN: recorte(e.cuenta, 6), CH_NOMBR: recorte(e.nombre, 20), CH_IMPOR: p.importe, CH_NOM_T: p.titular ?? '', CH_CUITT: p.cuitTitular ?? '',
+        CH_CLIEN: recorte(e.cuenta, 6), CH_NOMBR: recorte(e.nombre, 20), CH_IMPOR: p.importe, CH_NOM_T: recorte(p.titular ?? '', 25).trimEnd(), CH_CUITT: p.cuitTitular ?? '',
         CH_CLAVE_: porRegistro(`cheque${i}`),
       },
     })

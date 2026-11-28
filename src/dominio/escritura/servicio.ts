@@ -11,9 +11,9 @@ export function equiposCliente(d: Deps, admin: string, codigo: string) {
   const c = contexto(d, admin)
   const cliente = c.leer.cliente(codigo)
   if (!cliente) throw new HttpError(404, `No existe el cliente ${JSON.stringify(codigo)}`)
-  const productos = new Map(c.leer.productos().map((p) => [String(p.PR_CODIGO).trim(), String(p.PR_DESCRI)]))
+  const modelos = new Map(c.leer.modelos().map((m) => [m.codigo, m]))
   return c.leer.equiposDe(String(cliente.CLI_CODIGO)).map((e) => ({
-    numero: String(e.EQ_NUMERO_).trim(), producto: productos.get(String(e.EQ_PRODUCT).trim()) ?? '', serie: e.EQ_SERIE__, color: e.EQ_COLOR__, observacion: e.EQ_OBSERVA,
+    numero: String(e.EQ_NUMERO_).trim(), producto: modelos.get(String(e.EQ_PRODUCT).trim())?.nombre ?? '', serie: e.EQ_SERIE__, color: e.EQ_COLOR__, observacion: e.EQ_OBSERVA,
   }))
 }
 
@@ -37,7 +37,7 @@ export async function ingresoOrdenEnSistema(d: Deps, admin: string, body: Record
     equipo = { numero: nro }
   } else {
     const producto = texto(eq, 'producto')
-    if (!c.leer.producto(producto)) throw new HttpError(404, `No existe el tipo de equipo ${producto}`)
+    if (!c.leer.modelo(producto)) throw new HttpError(404, `No existe el equipo ${producto} (PRODMARC)`)
     equipo = { producto, serie: texto(eq, 'serie', true), color: texto(eq, 'color', true), observacion: texto(eq, 'observacion', true) }
   }
   const lugar = texto(body, 'lugar', true)

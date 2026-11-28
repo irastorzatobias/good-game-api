@@ -12,6 +12,8 @@ import { casosIngresoOrden } from './verificar/servicio.ts'
 import { casosRecibo } from './verificar/recibos.ts'
 import { casosMovimientoCaja } from './verificar/caja.ts'
 import { casosPagoProveedor } from './verificar/pagos.ts'
+import { casosDeposito } from './verificar/depositos.ts'
+import { casosAltaArticulo } from './verificar/articulos.ts'
 
 // DOC_PAGADO / DOC_ANULED: estado posterior a la carga (se cobra, se anula); no lo escribe la acción.
 const ESTADO_DOC = ['DOC_PAGADO', 'DOC_ANULED']
@@ -37,6 +39,10 @@ const ACCIONES: Record<string, (d: Datos, desde: string) => number> = {
     { ignorar: [...ESTADO_DOC, 'CAJ_CTRL__', 'CP_CONFIR', 'CP_ULTIMO', 'CP_RESUME', 'CP_SENAL_', 'CP_CUENTA', 'CP_ANULADO'] }),
   // CAJ_CTRL__: lo marca después el control de caja.
   caja: (d, desde) => informar(`Movimientos manuales de caja desde ${desde}`, casosMovimientoCaja(d, desde), { ignorar: ['CAJ_CTRL__'] }),
+  // DP_RESUME / DP_CONFIR / DP_ULTIMO y CAJ_CTRL__: los marcan después la conciliación y el control de caja.
+  deposito: (d, desde) => informar(`Depósitos bancarios desde ${desde}`, casosDeposito(d, desde), { ignorar: ['DP_RESUME', 'DP_CONFIR', 'DP_ULTIMO', 'CAJ_CTRL__'] }),
+  // El stock lo mueven después las ventas, compras y ajustes.
+  articulo: (d) => informar('Últimos 300 artículos', casosAltaArticulo(d), { ignorar: ['AR_CANT', 'AR_CAN2', 'AR_CANI', 'AR_STOC', 'AR_UPDATED'] }),
   cliente: (d) => informar('Últimos 300 clientes', casosAltaCliente(d), { ignorar: CLIENTE_DESPUES }),
 }
 

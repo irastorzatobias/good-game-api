@@ -14,6 +14,8 @@ import { altaClienteEnSistema, cambioClienteEnSistema } from './dominio/escritur
 import { equiposCliente, ingresoOrdenEnSistema, materialesOrdenEnSistema, pasoOrdenEnSistema } from './dominio/escritura/servicio.ts'
 import { pendientesCliente, reciboEnSistema } from './dominio/escritura/cobranza.ts'
 import { chequesEnCartera, pagoProveedorEnSistema, pendientesProveedor, proveedoresDelSistema } from './dominio/escritura/proveedores.ts'
+import { actualizarPreciosEnSistema, altaArticuloEnSistema, articuloDelSistema, cambioArticuloEnSistema } from './dominio/escritura/articulos.ts'
+import { cuponesEnCartera, depositoEnSistema } from './dominio/escritura/bancos.ts'
 import { articulosDelSistema, maestrosDelSistema, movimientoCajaEnSistema } from './dominio/escritura/caja.ts'
 
 const r = (metodo: string, patron: RegExp, manejar: Ruta['manejar'], acceso: Ruta['acceso'] = 'cliente'): Ruta => ({ metodo, patron, manejar, acceso })
@@ -69,13 +71,20 @@ export const rutas = (d: Deps): Ruta[] => [
   r('GET', /^\/admin\/sistema\/proveedores$/, ({ admin }) => proveedoresDelSistema(d, admin), 'admin'),
   r('GET', /^\/admin\/sistema\/proveedores\/([^/]+)\/pendientes$/, ({ admin, params: [c] }) => pendientesProveedor(d, admin, c), 'admin'),
   r('GET', /^\/admin\/sistema\/cheques-en-cartera$/, ({ admin }) => chequesEnCartera(d, admin), 'admin'),
+  r('GET', /^\/admin\/sistema\/cupones-en-cartera$/, ({ admin }) => cuponesEnCartera(d, admin), 'admin'),
   // Ventas
   r('POST', /^\/admin\/sistema\/notas-venta$/, ({ admin, body }) => notaDeVentaEnSistema(d, admin, body), 'admin'),
   r('POST', /^\/admin\/sistema\/presupuestos$/, ({ admin, body }) => presupuestoEnSistema(d, admin, body), 'admin'),
   // Cobranza, pagos y caja
   r('POST', /^\/admin\/sistema\/recibos$/, ({ admin, body }) => reciboEnSistema(d, admin, body), 'admin'),
   r('POST', /^\/admin\/sistema\/pagos-proveedores$/, ({ admin, body }) => pagoProveedorEnSistema(d, admin, body), 'admin'),
+  r('POST', /^\/admin\/sistema\/depositos$/, ({ admin, body }) => depositoEnSistema(d, admin, body), 'admin'),
   r('POST', /^\/admin\/sistema\/caja$/, ({ admin, body }) => movimientoCajaEnSistema(d, admin, body), 'admin'),
+  // Artículos y precios
+  r('GET', /^\/admin\/sistema\/articulos\/([^/]+)$/, ({ admin, params: [a] }) => articuloDelSistema(d, admin, a), 'admin'),
+  r('POST', /^\/admin\/sistema\/articulos$/, ({ admin, body }) => altaArticuloEnSistema(d, admin, body), 'admin'),
+  r('PATCH', /^\/admin\/sistema\/articulos\/([^/]+)$/, ({ admin, body, params: [a] }) => cambioArticuloEnSistema(d, admin, a, body), 'admin'),
+  r('POST', /^\/admin\/sistema\/precios$/, ({ admin, body }) => actualizarPreciosEnSistema(d, admin, body), 'admin'),
   // Stock y cotización
   r('POST', /^\/admin\/sistema\/ajustes-stock$/, ({ admin, body }) => ajusteStockEnSistema(d, admin, body), 'admin'),
   r('POST', /^\/admin\/sistema\/cotizaciones$/, ({ admin, body }) => cotizacionEnSistema(d, admin, body), 'admin'),

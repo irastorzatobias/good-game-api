@@ -199,10 +199,11 @@ export function scriptVfp(plan: Plan): string {
         `  USE ${tablaValida(p.tabla)} IN 0 SHARED AGAIN ALIAS ${alias} ORDER TAG ${campoValido(p.tag)}`,
         ...(p.prefijo
           ? [
-            // Como sistema.exe: se busca el primero del prefijo siguiente y se retrocede uno.
+            // Como sistema.exe: se busca el primero del prefijo siguiente (el mismo con el último carácter uno más) y se
+            // retrocede uno.
             `  SELECT ${alias}`,
             '  SET NEAR ON',
-            `  SEEK CHR(ASC(${texto(p.prefijo)}) + 1)`,
+            `  SEEK ${p.prefijo.length > 1 ? `${texto(p.prefijo.slice(0, -1))} + ` : ''}CHR(ASC(${texto(p.prefijo.slice(-1))}) + 1)`,
             '  SET NEAR OFF',
             `  IF EOF('${alias}')`,
             '    GO BOTTOM',

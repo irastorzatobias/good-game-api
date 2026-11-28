@@ -10,6 +10,7 @@ import { VERSION } from './version.ts'
 import { buscarClientes, loginAdmin, quitarCuenta, fijarCuenta } from './dominio/admin.ts'
 import { notaDeVentaEnSistema, presupuestoEnSistema } from './dominio/escritura/ventas.ts'
 import { ajusteStockEnSistema, cotizacionEnSistema } from './dominio/escritura/stock.ts'
+import { altaRubroEnSistema, altaSubrubroEnSistema, cambioRubroEnSistema, cambioSubrubroEnSistema } from './dominio/escritura/rubros.ts'
 import { ajustesStockRecientes, anularAjusteStockEnSistema, anularNotaDeVentaEnSistema, notasDeVentaAnulables } from './dominio/escritura/anulaciones.ts'
 import { altaClienteEnSistema, cambioClienteEnSistema } from './dominio/escritura/clientes.ts'
 import { equiposCliente, ingresoOrdenEnSistema, materialesOrdenEnSistema, pasoOrdenEnSistema } from './dominio/escritura/servicio.ts'
@@ -100,6 +101,10 @@ export const rutas = (d: Deps): Ruta[] => [
   r('POST', /^\/admin\/sistema\/articulos$/, ({ admin, body }) => altaArticuloEnSistema(d, admin, body), 'admin'),
   r('PATCH', /^\/admin\/sistema\/articulos\/([^/]+)$/, ({ admin, body, params: [a] }) => cambioArticuloEnSistema(d, admin, a, body), 'admin'),
   r('POST', /^\/admin\/sistema\/precios$/, ({ admin, body }) => actualizarPreciosEnSistema(d, admin, body), 'admin'),
+  r('POST', /^\/admin\/sistema\/rubros$/, ({ admin, body }) => altaRubroEnSistema(d, admin, body), 'admin'),
+  r('PATCH', /^\/admin\/sistema\/rubros\/(\d+)$/, ({ admin, body, params: [n] }) => cambioRubroEnSistema(d, admin, Number(n), body), 'admin'),
+  r('POST', /^\/admin\/sistema\/rubros\/(\d+)\/subrubros$/, ({ admin, body, params: [n] }) => altaSubrubroEnSistema(d, admin, Number(n), body), 'admin'),
+  r('PATCH', /^\/admin\/sistema\/rubros\/(\d+)\/subrubros\/(\d+)$/, ({ admin, body, params: [n, m] }) => cambioSubrubroEnSistema(d, admin, Number(n), Number(m), body), 'admin'),
   // Stock y cotización
   r('POST', /^\/admin\/sistema\/ajustes-stock$/, ({ admin, body }) => ajusteStockEnSistema(d, admin, body), 'admin'),
   r('GET', /^\/admin\/sistema\/ajustes-stock$/, ({ admin }) => ajustesStockRecientes(d, admin), 'admin'),

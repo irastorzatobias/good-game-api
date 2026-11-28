@@ -18,6 +18,7 @@ import { casosCompra } from './verificar/compras.ts'
 import { casosCierre } from './verificar/cierres.ts'
 import { casosAltaProveedor } from './verificar/proveedores.ts'
 import { casosSaldoAnterior } from './verificar/saldos.ts'
+import { casosRubro } from './verificar/rubros.ts'
 
 // DOC_PAGADO / DOC_ANULED: estado posterior a la carga (se cobra, se anula); no lo escribe la acción.
 const ESTADO_DOC = ['DOC_PAGADO', 'DOC_ANULED']
@@ -51,6 +52,7 @@ const ACCIONES: Record<string, (d: Datos, desde: string) => number> = {
   proveedor: (d) => informar('Últimos 100 proveedores', casosAltaProveedor(d), { ignorar: ['PR_UPDATED', 'PR_ACTIVO'] }),
   saldo: (d, desde) => informar(`Saldos anteriores (AN) desde ${desde}`, casosSaldoAnterior(d, desde), { ignorar: ['DOC_PAGADO', 'DOC_HOWPAG', 'DOC_UPDATE'] }),
   articulo: (d) => informar('Últimos 300 artículos', casosAltaArticulo(d), { ignorar: ['AR_CANT', 'AR_CAN2', 'AR_CANI', 'AR_STOC', 'AR_UPDATED'] }),
+  rubro: (d) => informar('Rubros y subrubros', casosRubro(d), { ignorar: ['RU_UPDATED', 'SUB_UPDATE'] }),
   cliente: (d) => informar('Últimos 300 clientes', casosAltaCliente(d), { ignorar: CLIENTE_DESPUES }),
 }
 

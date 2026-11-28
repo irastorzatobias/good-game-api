@@ -76,6 +76,7 @@ tomado por otra terminal), 503 no se pudo escribir.
 | `POST /admin/sistema/saldos-anteriores` | Ajuste de saldo (AN) de la cuenta corriente de un cliente o un proveedor |
 | `GET /admin/sistema/notas-venta/anulables`, `POST …/notas-venta/:numero/anulacion` | NV sin facturar ni cobrar de los últimos 60 días y su anulación |
 | `GET /admin/sistema/ajustes-stock`, `POST …/ajustes-stock/:numero/anulacion` | Ajustes de los últimos 60 días y su anulación (devuelve el stock) |
+| `POST /admin/sistema/rubros`, `PATCH …/rubros/:n`, `POST …/rubros/:n/subrubros`, `PATCH …/rubros/:n/subrubros/:m` | Alta y cambio de nombre de rubros y subrubros |
 
 Todavía no: la orden de pago a proveedores con retención de ganancias (se rechaza), la anulación de recibos y órdenes de
 pago (falta la huella), la conciliación bancaria (falta la huella) y la facturación electrónica (AFIP).
@@ -198,6 +199,7 @@ Los códigos de `for_pago.FP_T_PAGO` (T, C, E, V, P, D, O, G, I, U, R...) se dec
 
 | Alta / edición de proveedor | 8 altas en 2026 | `proveedo` (código siguiente por sucursal, `PR_CLASPRO` "P", localidad de `pueblos`). | **Escribe** (`acciones/proveedor.ts`). Backtest 88%; probado con wine. |
 | Conciliación bancaria | 3.506 renglones en 2026 | `conciliaciones_bancarias` (por banco y resumen, saldo corrido), `deposito.DP_RESUME`, `chqprop.CP_RESUME`. | **Pendiente de huella:** el fuente del form no se capturó (el menú Bancos falla en la extracción) y los datos no alcanzan para saber cómo se numera el resumen ni si el form lo reescribe entero. |
+| Rubros y subrubros | 16 / 113 | `rubros`, `subrubro` (código Str(n, 3), el siguiente por rubro). Sub-subrubros: todos "GOOD GAME", sin uso. | **Escribe** alta y cambio de nombre (`acciones/rubro.ts`). Backtest 100%; probado con wine. El subrubro sale del código del formulario; el rubro, del mismo patrón. |
 | Anulaciones | 137 NV y 24 órdenes de pago en 2026 | NV: solo `DOC_ANULED` .T. (código del botón Anular; la NV no tocó caja ni stock); se anulan solo sin facturar ni cobrar. Orden de pago y recibo: devuelven cheques y reabren comprobantes. | **Escribe** la de NV y la de ajuste de stock (huella sobre copia OK, 2026-11-28). Orden de pago y recibo: **pendiente de huella**, el código de su anulación no se capturó. |
 
 Sin uso en 2026: remitos, retenciones, notas de pedido, pagos a empleados, reingresos.

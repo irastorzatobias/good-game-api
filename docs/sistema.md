@@ -83,6 +83,29 @@ de prueba y la huella coincidió con la de sistema.exe.
 El driver tiene que estar instalado para toda la máquina (`msiexec /i VFPOLEDBSetup.msi ALLUSERS=1`): instalado para un
 solo usuario, la API corriendo como servicio no lo ve.
 
+### Probar todo local (Mac o Linux, con wine)
+
+El mismo driver corre dentro de wine: la API escribe en una copia del sistema sin pasar por Windows, y sistema.exe
+puede abrirse sobre esa misma copia para ver lo que grabó.
+
+```sh
+scripts/wine/preparar.sh ~/gg-local/wine           # driver VFPOLEDB + C:\gg\vfp-host.exe (windows/vfp-host.c)
+cp -R <copia de Sistema_Local> ~/gg-local/sistema  # nunca la carpeta en uso
+```
+
+En `config.json`: `"sistema"` y `"escritura"` apuntando a `~/gg-local/sistema` y `"wine": { "prefijo": "~/gg-local/wine" }`
+(rutas absolutas). Con `"wine"` la API usa `EscritorWine` (`src/escritor/wine.ts`): el mismo script de `scriptVfp`,
+corrido con `vfp-host.exe` en vez de `vfp-helper.ps1`. La carpeta se ve en wine como `C:\gg\datos` (un enlace): con su
+ruta larga en `Z:` el driver no la abre. La app de clientes, contra esta API: `npm run dev:local` en good-game-app.
+
+Para abrir sistema.exe sobre la copia, el prefijo necesita el runtime de VFP6 (`VFP6_RUNTIME=<carpeta con Vfp6r.dll>`
+al preparar) y se abre con `scripts/wine/sistema.sh ~/gg-local/wine ~/gg-local/sistema`. En el mismo prefijo, los
+bloqueos de registros se ven entre la API y sistema.exe como entre dos terminales.
+
+Probado así el 2026-11-28: todas las acciones (NV, presupuesto, recibo, órdenes de pago, caja, ajustes, cotización,
+clientes, órdenes de reparación) con los índices (.CDX) consistentes y sistema.exe abierto en la misma carpeta; con el
+contador bloqueado por otra terminal la API espera y, pasados 30 s, rechaza sin grabar.
+
 ### Límites del driver
 
 VFPOLEDB corre un subconjunto de FoxPro. No tiene `TRY/CATCH`, `ERROR` ni `STRTOFILE` ("Feature is not available" /

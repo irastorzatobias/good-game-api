@@ -28,6 +28,7 @@ import { CLAVE_MINIMA, cuentasConDocumento } from './dominio/admin.ts'
 import { respaldar, respaldarCadaDia } from './app/backups.ts'
 import { HERRAMIENTAS, herramienta } from './herramientas.ts'
 import { EscritorVfp } from './escritor/escritor.ts'
+import { EscritorWine } from './escritor/wine.ts'
 import { terminalDe } from './sistema/terminal.ts'
 import { Nube } from './nube/subida.ts'
 
@@ -70,9 +71,13 @@ function abrir(): Deps & { puerto: number; tablas: Sistema; backups: string; nub
   app.migrarClaves((dni) => sistema.clientesPorDni(dni)[0]?.CLI_CODIGO as string | undefined, ahora())
   // Lo que se valida antes de escribir se lee de la misma carpeta en la que se escribe.
   const escritura = cfg.escritura
-    ? { escritor: new EscritorVfp(cfg.escritura), terminal: terminalDe(cfg.escritura), sistema: new Sistema(cfg.escritura) }
+    ? {
+      escritor: cfg.wine ? new EscritorWine(cfg.escritura, cfg.wine.prefijo) : new EscritorVfp(cfg.escritura),
+      terminal: terminalDe(cfg.escritura),
+      sistema: new Sistema(cfg.escritura),
+    }
     : null
-  if (escritura) console.log(`Escribe en el sistema de ${cfg.escritura} (terminal ${escritura.terminal.machin}).`)
+  if (escritura) console.log(`Escribe en el sistema de ${cfg.escritura} (terminal ${escritura.terminal.machin}${cfg.wine ? ', con wine' : ''}).`)
   return { tablas, sistema, pdfs, app, contenido: new ArchivoContenido(cfg.contenido), escritura, puerto: cfg.puerto, backups: cfg.backups,
     nube: cfg.nube && new Nube(cfg.nube) }
 }

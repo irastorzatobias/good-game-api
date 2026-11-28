@@ -22,7 +22,15 @@ export interface Escritor {
   ejecutar(plan: Plan): Promise<Resultado>
 }
 
-const ESPERA_MS = 90_000
+/** Lo que devolvió el script de un plan (scriptVfp): los contadores usados, o el rechazo del sistema. */
+export function resultado(plan: Plan, valor: string | undefined): Resultado {
+  if (!valor) throw new Error(`${plan.accion}: el sistema no devolvió resultado`)
+  const res = JSON.parse(valor) as { ok: boolean; error?: string; contadores?: Record<string, number> }
+  if (!res.ok) throw new RechazoDelSistema(`${plan.accion}: ${res.error}`)
+  return { contadores: res.contadores ?? {} }
+}
+
+export const ESPERA_MS = 90_000
 
 /** PowerShell de 32 bits: en Windows de 64 bits está en SysWOW64; en uno de 32, el de System32 ya lo es. */
 function powershell32() {
@@ -60,10 +68,7 @@ export class EscritorVfp implements Escritor {
     return this.enCola(async () => {
       const r = await this.pedir({ script: scriptVfp(plan) })
       if (!r.ok) throw new Error(`${plan.accion}: ${r.error}`)
-      if (!r.valor) throw new Error(`${plan.accion}: el sistema no devolvió resultado`)
-      const res = JSON.parse(r.valor) as { ok: boolean; error?: string; contadores?: Record<string, number> }
-      if (!res.ok) throw new RechazoDelSistema(`${plan.accion}: ${res.error}`)
-      return { contadores: res.contadores ?? {} }
+      return resultado(plan, r.valor)
     })
   }
 

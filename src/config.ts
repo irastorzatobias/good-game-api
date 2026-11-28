@@ -16,6 +16,9 @@ export type Config = {
   // Carpeta del sistema en la que la API puede escribir (driver de FoxPro). Sin ella, la API no escribe en el sistema.
   // Mientras se prueba, apunta a una copia (C:\Huella\api), nunca a la carpeta en uso.
   escritura: string | null
+  // Solo para probar en Mac o Linux: escribe a través del driver de FoxPro instalado en este prefijo de wine
+  // (scripts/wine/preparar.sh). Sin él, la API escribe con el ayudante de Windows.
+  wine: { prefijo: string } | null
   // Copia en la nube (Worker de Cloudflare) de lo que lee la app, para cuando el local está apagado. Sin ella, no se sube.
   nube: { url: string; clave: string } | null
 }
@@ -36,6 +39,13 @@ function leerNube(v: unknown): Config['nube'] {
   return { url: url.replace(/\/+$/, ''), clave }
 }
 
+function leerWine(v: unknown): Config['wine'] {
+  if (!v) return null
+  const { prefijo } = v as Record<string, unknown>
+  if (typeof prefijo !== 'string' || !prefijo) throw new Error('config.json: "wine" lleva { "prefijo" }')
+  return { prefijo: ruta(prefijo) }
+}
+
 /** config.json junto al ejecutable (si no existe, valores por defecto); GG_SISTEMA y PORT lo pisan. */
 export function leerConfig(): Config {
   const json = leerJson()
@@ -50,6 +60,7 @@ export function leerConfig(): Config {
     urlPublica: json.urlPublica === undefined ? 'https://gg-api.hiburger.club' : (json.urlPublica as string | null),
     escritura: json.escritura ? ruta(String(json.escritura)) : null,
     nube: leerNube(json.nube),
+    wine: leerWine(json.wine),
     backups: json.backups ? ruta(String(json.backups)) : sistema ? resolve(ruta(sistema), '..', 'Backup App') : ruta('datos/backups'),
   }
 }

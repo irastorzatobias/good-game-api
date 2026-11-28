@@ -56,7 +56,8 @@ const recorte = (s: string, n: number) => s.slice(0, n)
  */
 function visor(tipo: string, a: string, b: string, c: string, fecha: string | undefined, importe: number) {
   const v = [...' '.repeat(71)]
-  const poner = (desde: number, texto: string) => [...texto].forEach((ch, i) => (v[desde + i] = ch))
+  // Los espacios no pisan: así un número largo se ve entero aunque invada el relleno de la fecha.
+  const poner = (desde: number, texto: string) => [...texto].forEach((ch, i) => ch !== ' ' && (v[desde + i] = ch))
   poner(0, tipo)
   poner(2, a.slice(0, 15))
   poner(18, b.slice(0, 15))

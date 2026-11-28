@@ -6,6 +6,17 @@ import { HttpError } from '../../http.ts'
 import type { Deps } from '../deps.ts'
 import { contexto, ejecutar, fecha, hora, lista, numero, objeto, texto } from './comun.ts'
 
+/** GET /admin/sistema/clientes/:codigo/equipos — los equipos del cliente, para ingresar una orden sobre uno. */
+export function equiposCliente(d: Deps, admin: string, codigo: string) {
+  const c = contexto(d, admin)
+  const cliente = c.leer.cliente(codigo)
+  if (!cliente) throw new HttpError(404, `No existe el cliente ${JSON.stringify(codigo)}`)
+  const productos = new Map(c.leer.productos().map((p) => [String(p.PR_CODIGO).trim(), String(p.PR_DESCRI)]))
+  return c.leer.equiposDe(String(cliente.CLI_CODIGO)).map((e) => ({
+    numero: String(e.EQ_NUMERO_).trim(), producto: productos.get(String(e.EQ_PRODUCT).trim()) ?? '', serie: e.EQ_SERIE__, color: e.EQ_COLOR__, observacion: e.EQ_OBSERVA,
+  }))
+}
+
 /**
  * POST /admin/sistema/ordenes — body: { cliente, equipo: { numero } | { producto, serie?, color?, observacion? },
  * falla, fallaMas?: [texto, texto], accesorios?, prometida: AAAA-MM-DD, horaPrometida?: HH:MM, lugar?: "T" | "D" }

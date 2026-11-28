@@ -2,6 +2,7 @@
 // lo pendiente de una cuenta, los cheques en cartera y el estado de la caja. Lee la carpeta en la que escribe.
 
 import type { Fila } from '../../dbf/tabla.ts'
+import { plano } from '../../sistema/consultas.ts'
 import type { Sistema } from '../../sistema/sistema.ts'
 
 /** Un comprobante con saldo en una cuenta corriente, como lo lista sistema.exe para cobrarlo o pagarlo. */
@@ -93,6 +94,27 @@ export class Lecturas {
   }
   bancos() {
     return this.todas('bancos', (f) => f('BA_DISABLE') !== 'T')
+  }
+  /** Artículos de la sucursal (activos o no: un ajuste puede ser de uno sin venta) que contienen todas las palabras. */
+  buscarArticulos(sucursal: string, texto: string, max = 40) {
+    const palabras = plano(texto).split(/\s+/).filter(Boolean)
+    if (!palabras.length) return []
+    const r: Fila[] = []
+    for (const a of this.s.tabla('articulo').filas((f) => f('AR_SUCU') === sucursal)) {
+      const t = `${a.AR_CODI} ${plano(a.AR_DESC)} ${plano(a.AR_INTERNO)}`
+      if (palabras.every((p) => t.includes(p))) r.push(a)
+      if (r.length >= max) break
+    }
+    return r
+  }
+  productos() {
+    return this.todas('producto')
+  }
+  tecnicos() {
+    return this.todas('tecnicos')
+  }
+  equiposDe(cliente: string) {
+    return this.todas('equipos', (f) => f('EQ_CLIENTE') === cliente.trim())
   }
   producto(codigo: string) {
     return this.una('producto', (f) => f('PR_CODIGO') === codigo.trim())

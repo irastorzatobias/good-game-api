@@ -28,6 +28,14 @@ export async function movimientoCajaEnSistema(d: Deps, admin: string, body: Reco
   return { fecha: dia, concepto: concepto.COD_DESCRI, ingegr }
 }
 
+/** GET /admin/sistema/articulos?q= — artículos de la sucursal por código o descripción (todas las palabras). */
+export function articulosDelSistema(d: Deps, admin: string, q: string) {
+  const c = contexto(d, admin)
+  return c.leer.buscarArticulos(c.e.terminal.sucursal, q).map((a) => ({
+    codigo: String(a.AR_CODI).trim(), descripcion: a.AR_DESC, stock: a.AR_CANT, iva: a.AR_IVA_, activo: a.AR_ACTIVO === 'S',
+  }))
+}
+
 /** GET /admin/sistema/maestros — lo que el panel necesita para armar los pedidos: códigos y nombres del sistema. */
 export function maestrosDelSistema(d: Deps, admin: string) {
   const l = contexto(d, admin).leer
@@ -37,6 +45,8 @@ export function maestrosDelSistema(d: Deps, admin: string) {
     tarjetas: l.tarjetas().map((x) => ({ codigo: x.TAR_CODI, nombre: x.TAR_TIPO })),
     bancos: l.bancos().map((x) => ({ codigo: x.BA_CODIGO, nombre: x.BA_NOMBRE, sucursal: x.BA_SUCURS })),
     localidades: l.localidades().map((x) => ({ codigo: x.PB_CODI, nombre: x.PB_LOCA, postal: x.PB_POST })),
+    productos: l.productos().map((x) => ({ codigo: String(x.PR_CODIGO).trim(), nombre: x.PR_DESCRI })),
+    tecnicos: l.tecnicos().map((x) => ({ codigo: Number(x.TEC_CODIGO), nombre: x.TEC_NOMBRE })),
     cotizacion: l.ultimaCotizacion()?.DC_COTIZA ?? null,
   }
 }

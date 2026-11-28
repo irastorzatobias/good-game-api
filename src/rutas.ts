@@ -11,10 +11,10 @@ import { buscarClientes, loginAdmin, quitarCuenta, fijarCuenta } from './dominio
 import { notaDeVentaEnSistema, presupuestoEnSistema } from './dominio/escritura/ventas.ts'
 import { ajusteStockEnSistema, cotizacionEnSistema } from './dominio/escritura/stock.ts'
 import { altaClienteEnSistema, cambioClienteEnSistema } from './dominio/escritura/clientes.ts'
-import { ingresoOrdenEnSistema, materialesOrdenEnSistema, pasoOrdenEnSistema } from './dominio/escritura/servicio.ts'
+import { equiposCliente, ingresoOrdenEnSistema, materialesOrdenEnSistema, pasoOrdenEnSistema } from './dominio/escritura/servicio.ts'
 import { pendientesCliente, reciboEnSistema } from './dominio/escritura/cobranza.ts'
 import { chequesEnCartera, pagoProveedorEnSistema, pendientesProveedor, proveedoresDelSistema } from './dominio/escritura/proveedores.ts'
-import { maestrosDelSistema, movimientoCajaEnSistema } from './dominio/escritura/caja.ts'
+import { articulosDelSistema, maestrosDelSistema, movimientoCajaEnSistema } from './dominio/escritura/caja.ts'
 
 const r = (metodo: string, patron: RegExp, manejar: Ruta['manejar'], acceso: Ruta['acceso'] = 'cliente'): Ruta => ({ metodo, patron, manejar, acceso })
 
@@ -63,6 +63,8 @@ export const rutas = (d: Deps): Ruta[] => [
   // ---- Escritura en el sistema (solo si config.json tiene "escritura"). El body de cada una, en dominio/escritura/.
   // Lo que el panel necesita para armar los pedidos (lee la carpeta en la que escribe)
   r('GET', /^\/admin\/sistema\/maestros$/, ({ admin }) => maestrosDelSistema(d, admin), 'admin'),
+  r('GET', /^\/admin\/sistema\/articulos$/, ({ admin, query }) => articulosDelSistema(d, admin, query.get('q') ?? ''), 'admin'),
+  r('GET', /^\/admin\/sistema\/clientes\/([^/]+)\/equipos$/, ({ admin, params: [c] }) => equiposCliente(d, admin, c), 'admin'),
   r('GET', /^\/admin\/sistema\/clientes\/([^/]+)\/pendientes$/, ({ admin, params: [c] }) => pendientesCliente(d, admin, c), 'admin'),
   r('GET', /^\/admin\/sistema\/proveedores$/, ({ admin }) => proveedoresDelSistema(d, admin), 'admin'),
   r('GET', /^\/admin\/sistema\/proveedores\/([^/]+)\/pendientes$/, ({ admin, params: [c] }) => pendientesProveedor(d, admin, c), 'admin'),

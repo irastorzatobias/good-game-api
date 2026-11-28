@@ -4,13 +4,8 @@
 import { planRecibo, type Pago, type Retencion } from '../../src/acciones/recibo.ts'
 import { CLAVE_DOC, leerFormato, resolver } from '../../src/escritor/plan.ts'
 import type { Fila } from '../../src/dbf/tabla.ts'
-import { enOrden, type Caso, type Datos } from './comun.ts'
+import { corte, enOrden, fechaVisor, recno, type Caso, type Datos } from './comun.ts'
 
-const corte = (v: string, desde: number, largo: number) => v.slice(desde - 1, desde - 1 + largo).trim()
-const fechaVisor = (v: string) => {
-  const f = corte(v, 53, 8)
-  return /^\d\d\/\d\d\/\d\d$/.test(f) ? `20${f.slice(6, 8)}-${f.slice(3, 5)}-${f.slice(0, 2)}` : ''
-}
 
 function pago(fp: Fila): Pago {
   const v = String(fp.FP_VIEWER)
@@ -31,8 +26,6 @@ function pago(fp: Fila): Pago {
       throw new Error(`medio ${JSON.stringify(fp.FP_T_PAGO)} no soportado`)
   }
 }
-
-const recno = (clave: unknown) => Number(String(clave).slice(1))
 
 export function* casosRecibo(datos: Datos, desde: string): Generator<Caso | Error> {
   const fecha = desde.replaceAll('-', '')

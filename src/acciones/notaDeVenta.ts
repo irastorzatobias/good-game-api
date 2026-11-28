@@ -10,6 +10,7 @@
 // No toca caja, formas de pago ni stock: eso pasa cuando el local factura o cobra.
 
 import { CLAVE_DOC, type Formato, type Paso, type Plan, type Valor } from '../escritor/plan.ts'
+import { r2 } from './valores.ts'
 
 export type RenglonNv = {
   /** Código compuesto del artículo como en doccuer ("1  2102"), o ausente para un renglón de texto libre. */
@@ -43,9 +44,6 @@ const TIPO = {
   NV: { tipdoc: 'NV', contador: 'N_NOTAVTA', accion: 'nota de venta', nacePagada: true },
   PR: { tipdoc: 'PR', contador: 'N_PRESUP', accion: 'presupuesto', nacePagada: false },
 } as const
-
-// Redondeo a centavos sin el error binario de los .xx5 (0.285 * 100 = 28.499999...).
-const r2 = (n: number) => Math.round(Number(n.toFixed(10)) * 100) / 100
 
 const numeroNv = (pv: string): Formato => ({ base: 10, largo: 8, relleno: '0', prefijo: `X${pv}` })
 

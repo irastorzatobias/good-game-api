@@ -47,6 +47,16 @@ export class Datos {
   }
 }
 
+/** Un tramo del visor de for_pago (posiciones de FoxPro, desde 1), sin espacios alrededor. */
+export const corte = (v: string, desde: number, largo: number) => v.slice(desde - 1, desde - 1 + largo).trim()
+/** La fecha del visor de for_pago (dd/mm/aa en 53-60) como AAAA-MM-DD, o vacía. */
+export const fechaVisor = (v: string) => {
+  const f = corte(v, 53, 8)
+  return /^\d\d\/\d\d\/\d\d$/.test(f) ? `20${f.slice(6, 8)}-${f.slice(3, 5)}-${f.slice(0, 2)}` : ''
+}
+/** El número de registro de una clave armada con la letra de la terminal + Str(RecNo(), 7). */
+export const recno = (clave: unknown) => Number(String(clave).slice(1))
+
 /** Un caso: lo que la API escribiría (`planeado`) frente a lo que escribió el sistema (`real`), registro a registro. */
 export type Caso = { nombre: string; planeado: Alta[]; real: Fila[] }
 

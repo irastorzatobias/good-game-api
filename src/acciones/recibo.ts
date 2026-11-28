@@ -12,7 +12,8 @@
 //     tarjetas por separado (las retenciones no entran a la caja).
 //   - docum: la cabecera, última (el recibo existe para el sistema cuando tiene cabecera).
 
-import { CLAVE_DOC, type Formato, type Paso, type Plan, type Valor } from '../escritor/plan.ts'
+import { CLAVE_DOC, type Paso, type Plan, type Valor } from '../escritor/plan.ts'
+import { mes, NRO_RECIBO, porRegistro as clavePorRegistro, r2, recorte, visor } from './valores.ts'
 
 export type Retencion = 'G' | 'I' | 'O' | 'U'
 const RETENCION: Record<Retencion, string> = { G: 'GANANCIAS', I: 'I.V.A.', O: 'INGRESOS BRUTOS', U: 'SUSS' }
@@ -38,37 +39,6 @@ export type EntradaRecibo = {
   aplicaciones: Aplicacion[]
 }
 
-const r2 = (n: number) => Math.round(Number(n.toFixed(10)) * 100) / 100
-const pad = (s: string, n: number) => s.slice(0, n).padEnd(n)
-/** Str(n, 10, 2) de FoxPro. */
-const str10 = (n: number) => n.toFixed(2).padStart(10)
-/** La fecha del visor: DtoC (dd/mm/aa, vacía "  /  /  ") en 10 columnas, alineada a la derecha. */
-const dtoc = (f?: string) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(2, 4)}` : '  /  /  ').padStart(10)
-/**
- * sistema.exe copia la cuenta y el nombre del cliente a campos más cortos (cheques.CH_CLIEN C6, CH_NOMBR C20,
- * caja.CAJ_COMENT C30, mov_tarj.CP_CONCEP C20) y FoxPro los recorta: se escribe lo mismo.
- */
-const recorte = (s: string, n: number) => s.slice(0, n)
-/**
- * FP_VIEWER a columnas fijas: tipo (1), banco o tarjeta (3-17), plaza (19-33), número (35-49), fecha (51-60) e importe
- * (62-71). El sistema lo vuelve a leer por posición (SubStr(FP_VIEWER, 35, 15)...). Un número más largo pisa el
- * separador que le sigue, como en los recibos reales ("0001-2026-008406").
- */
-function visor(tipo: string, a: string, b: string, c: string, fecha: string | undefined, importe: number) {
-  const v = [...' '.repeat(71)]
-  // Los espacios no pisan: así un número largo se ve entero aunque invada el relleno de la fecha.
-  const poner = (desde: number, texto: string) => [...texto].forEach((ch, i) => ch !== ' ' && (v[desde + i] = ch))
-  poner(0, tipo)
-  poner(2, a.slice(0, 15))
-  poner(18, b.slice(0, 15))
-  poner(34, c.slice(0, 18)) // hasta donde empieza la fecha (dd/mm/aa en 53-60)
-  poner(50, dtoc(fecha))
-  poner(61, str10(importe))
-  return v.join('')
-}
-
-const NRO_RECIBO: Formato = { base: 10, largo: 12, relleno: '0', prefijo: ' ' }
-
 function formaDePago(p: Pago, clave: Valor, maquin: number, soloEfectivo: boolean): Record<string, Valor> {
   const base = { FP_CODIGO: clave, FP_IMPORT: p.importe, FP_MAQUINA: maquin }
   switch (p.medio) {
@@ -90,13 +60,6 @@ function formaDePago(p: Pago, clave: Valor, maquin: number, soloEfectivo: boolea
   }
 }
 
-/** Primer y último día del mes de una fecha AAAA-MM-DD. */
-function mes(fecha: string) {
-  const [a, m] = fecha.split('-').map(Number)
-  const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate()
-  return { desde: `${fecha.slice(0, 7)}-01`, hasta: `${fecha.slice(0, 7)}-${String(ultimo).padStart(2, '0')}` }
-}
-
 export function planRecibo(e: EntradaRecibo): Plan {
   if (!e.pagos.length) throw new Error('El recibo no tiene formas de pago')
   for (const p of e.pagos) if (!(p.importe > 0)) throw new Error('Cada forma de pago tiene que tener un importe mayor que cero')
@@ -109,8 +72,7 @@ export function planRecibo(e: EntradaRecibo): Plan {
   const clave: Valor = { contador: 'clave', formato: CLAVE_DOC }
   const numero: Valor = { contador: 'numero', formato: NRO_RECIBO }
   const comprobante: Valor = { contador: 'numero', formato: { ...NRO_RECIBO, prefijo: 'RE ' } }
-  const letra = e.terminal.machin.slice(-1)
-  const porRegistro = (registro: string): Valor => ({ registro, formato: { base: 10, largo: 7, relleno: ' ', prefijo: letra } })
+  const porRegistro = clavePorRegistro(e.terminal.machin)
   const cheques = e.pagos.filter((p) => p.medio === 'cheque')
   const pasos: Paso[] = [
     { tipo: 'contador', nombre: 'clave', tabla: 'codemstr', campo: 'DOC_CLAV' },
@@ -134,7 +96,7 @@ export function planRecibo(e: EntradaRecibo): Plan {
       tipo: 'alta', tabla: 'cheques',
       fila: {
         CH_SUCUR: e.terminal.sucursal, CH_RECIB: comprobante, CH_INTER: { contador: 'interno', mas: i }, CH_FECHA: { fecha: e.fecha },
-        CH_FECCH: { fecha: p.fecha }, CH_BANCO: pad(p.banco, 15).trimEnd(), CH_PLAZA: pad(p.plaza, 15).trimEnd(), CH_NUMER: pad(p.numero, 15).trimEnd(),
+        CH_FECCH: { fecha: p.fecha }, CH_BANCO: recorte(p.banco, 15).trimEnd(), CH_PLAZA: recorte(p.plaza, 15).trimEnd(), CH_NUMER: recorte(p.numero, 15).trimEnd(),
         CH_CLIEN: recorte(e.cuenta, 6), CH_NOMBR: recorte(e.nombre, 20), CH_IMPOR: p.importe, CH_NOM_T: p.titular ?? '', CH_CUITT: p.cuitTitular ?? '',
         CH_CLAVE_: porRegistro(`cheque${i}`),
       },
@@ -146,7 +108,7 @@ export function planRecibo(e: EntradaRecibo): Plan {
       tipo: 'alta', tabla: 'mov_tarj',
       fila: {
         CP_CODIGO: comprobante, CP_BANCO_: String(p.tarjeta.codigo).padStart(2), CP_FECHA_: { fecha: e.fecha }, CP_CARGA_: { fecha: e.fecha },
-        CP_NUMERO: pad(p.cupon, 15).trimEnd(), CP_D_N_I_: p.documento ?? '', CP_CONCEP: recorte(e.nombre, 20), CP_IMPORT: p.importe,
+        CP_NUMERO: recorte(p.cupon, 15).trimEnd(), CP_D_N_I_: p.documento ?? '', CP_CONCEP: recorte(e.nombre, 20), CP_IMPORT: p.importe,
         CP_KEYDOC: clave, CP_CLAVE_: porRegistro(`cupon${i}`), CP_CANTCUO: p.cuotas ?? 0,
       },
     })

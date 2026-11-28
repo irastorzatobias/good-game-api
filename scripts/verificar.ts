@@ -11,6 +11,7 @@ import { casosAltaCliente } from './verificar/clientes.ts'
 import { casosIngresoOrden } from './verificar/servicio.ts'
 import { casosRecibo } from './verificar/recibos.ts'
 import { casosMovimientoCaja } from './verificar/caja.ts'
+import { casosPagoProveedor } from './verificar/pagos.ts'
 
 // DOC_PAGADO / DOC_ANULED: estado posterior a la carga (se cobra, se anula); no lo escribe la acción.
 const ESTADO_DOC = ['DOC_PAGADO', 'DOC_ANULED']
@@ -31,6 +32,9 @@ const ACCIONES: Record<string, (d: Datos, desde: string) => number> = {
   orden: (d, desde) => informar(`Órdenes ingresadas desde ${desde}`, casosIngresoOrden(d, desde), { ignorar: ORDEN_DESPUES }),
   // Lo que pasa con el recibo después (control de caja, destino de los cheques, conciliación de cupones).
   recibo: (d, desde) => informar(`Recibos de clientes desde ${desde}`, casosRecibo(d, desde), { ignorar: RECIBO_DESPUES }),
+  // Lo que pasa con los cheques propios después (conciliación con el resumen del banco, anulación).
+  pago: (d, desde) => informar(`Órdenes de pago a proveedores desde ${desde}`, casosPagoProveedor(d, desde),
+    { ignorar: [...ESTADO_DOC, 'CAJ_CTRL__', 'CP_CONFIR', 'CP_ULTIMO', 'CP_RESUME', 'CP_SENAL_', 'CP_CUENTA', 'CP_ANULADO'] }),
   // CAJ_CTRL__: lo marca después el control de caja.
   caja: (d, desde) => informar(`Movimientos manuales de caja desde ${desde}`, casosMovimientoCaja(d, desde), { ignorar: ['CAJ_CTRL__'] }),
   cliente: (d) => informar('Últimos 300 clientes', casosAltaCliente(d), { ignorar: CLIENTE_DESPUES }),

@@ -93,7 +93,9 @@ function ubicar(alias: string, t: string, donde: Donde, i: number) {
   const claves = pares.map((_, n) => `lcK${i}_${n}`)
   const lineas = [
     ...pares.map(([c, v], n) =>
-      typeof v === "number" ? `  ${claves[n]} = ${numero(v)}` : `  ${claves[n]} = PADR(${texto(String(v))}, LEN(${alias}.${campoValido(c)}))`),
+      typeof v === "number" ? `  ${claves[n]} = ${numero(v)}`
+        : typeof v === "boolean" ? `  ${claves[n]} = ${v ? '.T.' : '.F.'}`
+        : `  ${claves[n]} = PADR(${texto(String(v))}, LEN(${alias}.${campoValido(c)}))`),
     `  SELECT ${alias}`,
     `  LOCATE FOR ${pares.map(([c], n) => `${campoValido(c)} == m.${claves[n]}`).join(' AND ')} AND !DELETED()`,
     '  IF !FOUND()',

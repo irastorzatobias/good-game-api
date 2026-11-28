@@ -10,6 +10,7 @@ import { VERSION } from './version.ts'
 import { buscarClientes, loginAdmin, quitarCuenta, fijarCuenta } from './dominio/admin.ts'
 import { notaDeVentaEnSistema, presupuestoEnSistema } from './dominio/escritura/ventas.ts'
 import { ajusteStockEnSistema, cotizacionEnSistema } from './dominio/escritura/stock.ts'
+import { ajustesStockRecientes, anularAjusteStockEnSistema, anularNotaDeVentaEnSistema, notasDeVentaAnulables } from './dominio/escritura/anulaciones.ts'
 import { altaClienteEnSistema, cambioClienteEnSistema } from './dominio/escritura/clientes.ts'
 import { equiposCliente, ingresoOrdenEnSistema, materialesOrdenEnSistema, pasoOrdenEnSistema } from './dominio/escritura/servicio.ts'
 import { pendientesCliente, reciboEnSistema } from './dominio/escritura/cobranza.ts'
@@ -81,6 +82,8 @@ export const rutas = (d: Deps): Ruta[] => [
   r('GET', /^\/admin\/sistema\/cupones-en-cartera$/, ({ admin }) => cuponesEnCartera(d, admin), 'admin'),
   // Ventas
   r('POST', /^\/admin\/sistema\/notas-venta$/, ({ admin, body }) => notaDeVentaEnSistema(d, admin, body), 'admin'),
+  r('GET', /^\/admin\/sistema\/notas-venta\/anulables$/, ({ admin }) => notasDeVentaAnulables(d, admin), 'admin'),
+  r('POST', /^\/admin\/sistema\/notas-venta\/([A-Z0-9]+)\/anulacion$/, ({ admin, params: [n] }) => anularNotaDeVentaEnSistema(d, admin, n), 'admin'),
   r('POST', /^\/admin\/sistema\/presupuestos$/, ({ admin, body }) => presupuestoEnSistema(d, admin, body), 'admin'),
   // Cobranza, pagos y caja
   r('POST', /^\/admin\/sistema\/recibos$/, ({ admin, body }) => reciboEnSistema(d, admin, body), 'admin'),
@@ -99,6 +102,8 @@ export const rutas = (d: Deps): Ruta[] => [
   r('POST', /^\/admin\/sistema\/precios$/, ({ admin, body }) => actualizarPreciosEnSistema(d, admin, body), 'admin'),
   // Stock y cotización
   r('POST', /^\/admin\/sistema\/ajustes-stock$/, ({ admin, body }) => ajusteStockEnSistema(d, admin, body), 'admin'),
+  r('GET', /^\/admin\/sistema\/ajustes-stock$/, ({ admin }) => ajustesStockRecientes(d, admin), 'admin'),
+  r('POST', /^\/admin\/sistema\/ajustes-stock\/(\d+)\/anulacion$/, ({ admin, params: [n] }) => anularAjusteStockEnSistema(d, admin, n), 'admin'),
   r('POST', /^\/admin\/sistema\/cotizaciones$/, ({ admin, body }) => cotizacionEnSistema(d, admin, body), 'admin'),
   // Clientes
   r('POST', /^\/admin\/sistema\/clientes$/, ({ admin, body }) => altaClienteEnSistema(d, admin, body), 'admin'),

@@ -25,8 +25,11 @@ export type Valor =
 /** En un cambio, suma al valor que tiene el registro en ese momento (stock, saldos): nunca se pisa con un valor leído antes. */
 export type Suma = { suma: number }
 
-/** Cómo se ubica un registro existente: igualdad exacta de campos (el texto se compara con el largo del campo). */
-export type Donde = Record<string, string | number>
+/**
+ * Cómo se ubica un registro existente: igualdad exacta de campos (el texto se compara con el largo del campo). Un lógico
+ * sirve de condición: anular solo lo que no está anulado, en el mismo paso en que se escribe.
+ */
+export type Donde = Record<string, string | number | boolean>
 
 export type Paso =
   /**

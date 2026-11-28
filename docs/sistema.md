@@ -68,9 +68,17 @@ tomado por otra terminal), 503 no se pudo escribir.
 | `POST /admin/sistema/cotizaciones` | Cotización del dólar |
 | `POST /admin/sistema/clientes`, `PATCH …/clientes/:codigo` | Alta y modificación de clientes |
 | `POST /admin/sistema/ordenes`, `…/ordenes/:n/pasos`, `…/ordenes/:n/materiales` | Ingreso de órdenes, pasos del taller, materiales |
+| `POST /admin/sistema/compras` | Compra de mercadería (suma stock) o gasto de un proveedor; de contado, con sus formas de pago |
+| `POST /admin/sistema/depositos` | Depósito bancario de cupones, cheques o efectivo |
+| `GET`/`POST /admin/sistema/caja/cierre` | Saldos de la caja abierta y su cierre |
+| `GET /admin/sistema/articulos/:codigo`, `POST …/articulos`, `PATCH …/articulos/:codigo`, `POST …/precios` | Ficha y alta de artículos; actualización de precios |
+| `POST /admin/sistema/proveedores`, `GET`/`PATCH …/proveedores/:cuenta` | Alta y modificación de proveedores |
+| `POST /admin/sistema/saldos-anteriores` | Ajuste de saldo (AN) de la cuenta corriente de un cliente o un proveedor |
+| `GET /admin/sistema/notas-venta/anulables`, `POST …/notas-venta/:numero/anulacion` | NV sin facturar ni cobrar de los últimos 60 días y su anulación |
+| `GET /admin/sistema/ajustes-stock`, `POST …/ajustes-stock/:numero/anulacion` | Ajustes de los últimos 60 días y su anulación (devuelve el stock) |
 
-Todavía no: la orden de pago a proveedores con retención de ganancias (se rechaza), compras, depósitos, cierre de caja,
-artículos y precios, anulaciones y facturación electrónica (AFIP).
+Todavía no: la orden de pago a proveedores con retención de ganancias (se rechaza), la anulación de recibos y órdenes de
+pago (falta la huella), la conciliación bancaria (falta la huella) y la facturación electrónica (AFIP).
 
 Ejemplo: `POST /admin/sistema/notas-venta`
 `{ "cuenta": "1 20758", "renglones": [{ "articulo": "6", "cantidad": 1 }, { "texto": "..." }], "observacion": "..." }`.
@@ -183,13 +191,14 @@ Los códigos de `for_pago.FP_T_PAGO` (T, C, E, V, P, D, O, G, I, U, R...) se dec
 
 | Acción | Uso 2026 | Qué escribe | Estado |
 |---|---|---|---|
-| Ajuste de stock | 186 | `ajustock`, `articulo.AR_CANT`. | Pendiente. Fácil. |
+| Ajuste de stock | 186 | `ajustock`, `articulo.AR_CANT`. Anular: `AS_ANULED_` .T. y resta la cantidad del stock (código del botón Anular). | **Escribe**, y anula. |
 | Actualización de precios | 8.755 cambios | `articulo` (costo y listas; no `AR_PVEN`). `histprec` es una foto aparte de `AR_PVEN`, no de esta acción. | **Escribe** por proveedor o rubro, de a 300 (`acciones/articulo.ts`). Probado con wine. |
 | Cotización del dólar | 4 | `dolar_cotiz`. | Pendiente. Fácil. |
 | Alta / edición de artículo | — | `articulo`. | **Escribe.** Backtest de altas 64% idéntico (difiere `AR_PVEN` viejo y `AR_USA_`); probado con wine. |
 
 | Alta / edición de proveedor | 8 altas en 2026 | `proveedo` (código siguiente por sucursal, `PR_CLASPRO` "P", localidad de `pueblos`). | **Escribe** (`acciones/proveedor.ts`). Backtest 88%; probado con wine. |
 | Conciliación bancaria | 3.506 renglones en 2026 | `conciliaciones_bancarias` (por banco y resumen, saldo corrido), `deposito.DP_RESUME`, `chqprop.CP_RESUME`. | **Pendiente de huella:** el fuente del form no se capturó (el menú Bancos falla en la extracción) y los datos no alcanzan para saber cómo se numera el resumen ni si el form lo reescribe entero. |
+| Anulaciones | 137 NV y 24 órdenes de pago en 2026 | NV: solo `DOC_ANULED` .T. (código del botón Anular; la NV no tocó caja ni stock); se anulan solo sin facturar ni cobrar. Orden de pago y recibo: devuelven cheques y reabren comprobantes. | **Escribe** la de NV y la de ajuste de stock (huella sobre copia OK, 2026-11-28). Orden de pago y recibo: **pendiente de huella**, el código de su anulación no se capturó. |
 
 Sin uso en 2026: remitos, retenciones, notas de pedido, pagos a empleados, reingresos.
 

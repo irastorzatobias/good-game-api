@@ -54,6 +54,10 @@ export class Lecturas {
   cliente(codigo: string) {
     return this.una('clientes', (f) => f('CLI_CODIGO') === codigo.trim())
   }
+  /** Los clientes de esos códigos, en una sola pasada. */
+  clientes(codigos: Set<string>) {
+    return new Map(this.todas('clientes', (f) => codigos.has(f('CLI_CODIGO'))).map((c) => [String(c.CLI_CODIGO), c]))
+  }
   /** Proveedor por su cuenta en docum (PR_SUCURS + Str(PR_CODIGO, 6), "1     7"). */
   proveedor(cuenta: string) {
     const suc = cuenta.slice(0, 1)
@@ -203,16 +207,13 @@ export class Lecturas {
     return this.todas('mov_tarj', (f) => f('CP_DESTIN') === '' && f('CP_FECSAL') === '')
   }
 
-  // ---- Caja
-
-  /**
-   * Si la caja de ese día ya se cerró (sal_caja: el cierre cubre del día SC_FECHA_D al SC_FECHA_H; el día abierto no
-   * tiene SC_FECHA_H). sistema.exe no deja registrar movimientos en una caja cerrada.
-   */
   /** Un comprobante de un proveedor por tipo y número (para no cargar dos veces el mismo). */
   comprobanteProveedor(cuenta: string, tipo: string, numero: string) {
     return this.una('docum', (f) => f('DOC_CLIPRO') === 'P' && f('DOC_CUENTA') === cuenta && f('DOC_TIPDOC') === tipo && f('DOC_NRODOC') === numero && f('DOC_ANULED') !== 'T')
   }
+
+  // ---- Caja
+
   /** La última caja cerrada y la abierta (SC_CERRADA "1"), si hay. */
   cajas() {
     let cerrada: Fila | undefined
@@ -230,8 +231,31 @@ export class Lecturas {
     const h = hasta.replaceAll('-', '')
     return this.todas('caja', (f) => f('CAJ_FECHA_') > d && f('CAJ_FECHA_') <= h)
   }
+  /**
+   * Si la caja de ese día ya se cerró (sal_caja: el cierre cubre del día SC_FECHA_D al SC_FECHA_H; el día abierto no
+   * tiene SC_FECHA_H). sistema.exe no deja registrar movimientos en una caja cerrada.
+   */
   cajaCerrada(fecha: string) {
     const f = fecha.replaceAll('-', '')
     return !!this.una('sal_caja', (c) => c('SC_FECHA_H') !== '' && c('SC_FECHA_D') <= f && f <= c('SC_FECHA_H'))
+  }
+
+  // ---- Anulaciones
+
+  /** Notas de venta que se pueden anular: sin anular, sin facturar ni cobrar (DOC_PAGADO .F.), desde `desde`. */
+  notasDeVentaAnulables(desde: string) {
+    const d = desde.replaceAll('-', '')
+    return this.todas('docum', (f) => f('DOC_TIPDOC') === 'NV' && f('DOC_FECEMI') >= d && f('DOC_PAGADO') !== 'T' && f('DOC_ANULED') !== 'T')
+  }
+  notaDeVenta(numero: string) {
+    return this.una('docum', (f) => f('DOC_TIPDOC') === 'NV' && f('DOC_NRODOC') === numero.trim())
+  }
+  /** Ajustes de stock desde `desde`, anulados o no. */
+  ajustesStock(desde: string) {
+    const d = desde.replaceAll('-', '')
+    return this.todas('ajustock', (f) => f('AS_FECHA__') >= d)
+  }
+  ajusteStock(numero: string) {
+    return this.una('ajustock', (f) => f('AS_NUMERO_') === numero.trim())
   }
 }

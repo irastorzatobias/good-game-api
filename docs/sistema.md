@@ -150,7 +150,7 @@ operación real hecha en sistema.exe, con la cuenta de prueba.
 | Factura contado (FE) / cta. cte. (FC) | 949 / 1.045 | `docum`, `doccuer`, `fe_cabecera`/`fe_cuerpo` (CAE de AFIP), `numeros.N_FE_FAC_A/B`, stock (`articulo.AR_CANT`), `caja` (concepto 1), `for_pago`, `mov_tarj`, `cheques`. | Pendiente. Lo más difícil: AFIP. |
 | Recibo de cobranza (RE) | 956 | `docum` RE, `recibos` (qué comprobantes cancela), `for_pago`, `caja` (concepto 2), `cheques`/`mov_tarj` según el medio. | Pendiente. |
 | N. de crédito / débito (NC, CE, ND) | 61 | Como la factura, con `N_FE_CRE_*`/`N_FE_DEB_*`. | Pendiente (fiscal). |
-| Saldo anterior (AN) | 30 | `docum` AN: ajuste de saldo de la cuenta. | Pendiente. |
+| Saldo anterior (AN) | 44 (clientes y proveedores) | `docum` AN: un registro con el importe con signo, `DOC_NRODOC` "X" + fecha y hora de carga, `DOC_CLAVE_` sucursal + "@" + número de registro. | **Escribe** (`acciones/saldoAnterior.ts`). Backtest 100%; probado con wine. |
 | Alta / edición de cliente | 2.490 clientes | `clientes`. | Pendiente. |
 
 ### Servicio técnico

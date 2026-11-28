@@ -1,11 +1,13 @@
 // Movimientos manuales de caja en el sistema (retiros, gastos, ingresos de caja general) y los maestros que usan.
 
+import { planCierreCaja, saldos, totalesAlCierre, type TotalesCaja } from '../../acciones/cierreCaja.ts'
 import { planMovimientoCaja } from '../../acciones/movimientoCaja.ts'
+import type { Fila } from '../../dbf/tabla.ts'
 import { hoy } from '../../fechas.ts'
 import { aLaVenta } from '../../sistema/consultas.ts'
 import { HttpError } from '../../http.ts'
 import type { Deps } from '../deps.ts'
-import { contexto, ejecutar, numero, texto } from './comun.ts'
+import { contexto, ejecutar, numero, texto, type Contexto } from './comun.ts'
 
 /**
  * POST /admin/sistema/caja — body: { concepto (COD_NUMERO), importe?, mayor?, observacion, comentario?, gasto? }
@@ -27,6 +29,42 @@ export async function movimientoCajaEnSistema(d: Deps, admin: string, body: Reco
     observacion: texto(body, 'observacion'), comentario: texto(body, 'comentario', true), gasto,
   }))
   return { fecha: dia, concepto: concepto.COD_DESCRI, ingegr }
+}
+
+const TOTALES = ['SC_ENTRADA', 'SC_SALIDA_', 'SC_ENTTAR', 'SC_SALTAR', 'SC_ENTDOL', 'SC_SALDOL', 'SC_ENTCHQ', 'SC_OUTCHQ', 'SC_SALCHQ'] as const
+const totalesDe = (f: Fila) => Object.fromEntries(TOTALES.map((k) => [k, f[k] as number])) as TotalesCaja
+
+/** Lo que quedaría al cerrar hoy la caja abierta: desde cuándo está abierta, sus movimientos y los saldos. */
+function cierre(c: Contexto) {
+  const dia = hoy()
+  if (c.leer.cajaCerrada(dia)) throw new HttpError(409, 'La caja de hoy ya está cerrada')
+  const { cerrada, abierta } = c.leer.cajas()
+  if (!cerrada) throw new HttpError(409, 'No hay un cierre anterior en el sistema')
+  const movs = c.leer.movimientosCaja(cerrada.SC_FECHA_H as string, dia)
+  const desde = (abierta?.SC_FECHA_D as string) ?? (movs.map((m) => m.CAJ_FECHA_ as string).sort()[0] ?? dia)
+  const enCartera = c.leer.chequesEnCartera().reduce((s, ch) => s + (ch.CH_IMPOR as number), 0)
+  const totales = totalesAlCierre(totalesDe(cerrada), movs.map((m) => ({
+    ingegr: m.CAJ_INGEGR as string, importe: m.CAJ_IMPORT as number, tarjeta: m.CAJ_TARJET as number, dolar: m.CAJ_DOLAR_ as number, cheque: m.CAJ_CHEQUE as number,
+  })), enCartera)
+  const numero = abierta ? (abierta.SC_NUM_CAJ as number) : (cerrada.SC_NUM_CAJ as number) + 1
+  return { dia, desde, numero, nueva: !abierta, movimientos: movs.length, totales, anteriores: saldos(totalesDe(cerrada)) }
+}
+
+/** GET /admin/sistema/caja/cierre — cómo quedaría el cierre de hoy (sin grabar). */
+export function cierreCajaPrevio(d: Deps, admin: string) {
+  const x = cierre(contexto(d, admin))
+  return { numero: x.numero, desde: x.desde, hasta: x.dia, movimientos: x.movimientos, saldos: saldos(x.totales), anteriores: x.anteriores }
+}
+
+/**
+ * POST /admin/sistema/caja/cierre — cierra la caja abierta con fecha de hoy. Después de esto no se puede cargar nada
+ * en la caja de hoy (ni desde el sistema ni desde la API): la próxima la abre sistema.exe el día que se use.
+ */
+export async function cierreCajaEnSistema(d: Deps, admin: string) {
+  const c = contexto(d, admin)
+  const x = cierre(c)
+  await ejecutar(c, () => planCierreCaja({ fecha: x.dia, totales: x.totales, abierta: { desde: x.desde, numero: x.numero, nueva: x.nueva } }))
+  return { numero: x.numero, desde: x.desde, hasta: x.dia, saldos: saldos(x.totales) }
 }
 
 /** GET /admin/sistema/articulos?q= — artículos de la sucursal por código o descripción (todas las palabras). */

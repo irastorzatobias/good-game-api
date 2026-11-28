@@ -213,6 +213,23 @@ export class Lecturas {
   comprobanteProveedor(cuenta: string, tipo: string, numero: string) {
     return this.una('docum', (f) => f('DOC_CLIPRO') === 'P' && f('DOC_CUENTA') === cuenta && f('DOC_TIPDOC') === tipo && f('DOC_NRODOC') === numero && f('DOC_ANULED') !== 'T')
   }
+  /** La última caja cerrada y la abierta (SC_CERRADA "1"), si hay. */
+  cajas() {
+    let cerrada: Fila | undefined
+    let abierta: Fila | undefined
+    for (const f of this.s.tabla('sal_caja').filas()) {
+      if (f.SC_CERRADA === '1' && !f.SC_FECHA_H) {
+        if (!abierta || (f.SC_NUM_CAJ as number) > (abierta.SC_NUM_CAJ as number)) abierta = f
+      } else if (f.SC_FECHA_H && (!cerrada || (f.SC_NUM_CAJ as number) > (cerrada.SC_NUM_CAJ as number))) cerrada = f
+    }
+    return { cerrada, abierta }
+  }
+  /** Movimientos de caja después de `desde` y hasta `hasta` (AAAA-MM-DD, inclusive). */
+  movimientosCaja(desde: string, hasta: string) {
+    const d = desde.replaceAll('-', '')
+    const h = hasta.replaceAll('-', '')
+    return this.todas('caja', (f) => f('CAJ_FECHA_') > d && f('CAJ_FECHA_') <= h)
+  }
   cajaCerrada(fecha: string) {
     const f = fecha.replaceAll('-', '')
     return !!this.una('sal_caja', (c) => c('SC_FECHA_H') !== '' && c('SC_FECHA_D') <= f && f <= c('SC_FECHA_H'))

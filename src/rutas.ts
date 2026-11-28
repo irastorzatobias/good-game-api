@@ -17,7 +17,7 @@ import { chequesEnCartera, pagoProveedorEnSistema, pendientesProveedor, proveedo
 import { actualizarPreciosEnSistema, altaArticuloEnSistema, articuloDelSistema, cambioArticuloEnSistema } from './dominio/escritura/articulos.ts'
 import { cuponesEnCartera, depositoEnSistema } from './dominio/escritura/bancos.ts'
 import { compraEnSistema } from './dominio/escritura/compras.ts'
-import { articulosDelSistema, maestrosDelSistema, movimientoCajaEnSistema } from './dominio/escritura/caja.ts'
+import { articulosDelSistema, cierreCajaEnSistema, cierreCajaPrevio, maestrosDelSistema, movimientoCajaEnSistema } from './dominio/escritura/caja.ts'
 
 const r = (metodo: string, patron: RegExp, manejar: Ruta['manejar'], acceso: Ruta['acceso'] = 'cliente'): Ruta => ({ metodo, patron, manejar, acceso })
 
@@ -81,6 +81,8 @@ export const rutas = (d: Deps): Ruta[] => [
   r('POST', /^\/admin\/sistema\/pagos-proveedores$/, ({ admin, body }) => pagoProveedorEnSistema(d, admin, body), 'admin'),
   r('POST', /^\/admin\/sistema\/depositos$/, ({ admin, body }) => depositoEnSistema(d, admin, body), 'admin'),
   r('POST', /^\/admin\/sistema\/caja$/, ({ admin, body }) => movimientoCajaEnSistema(d, admin, body), 'admin'),
+  r('GET', /^\/admin\/sistema\/caja\/cierre$/, ({ admin }) => cierreCajaPrevio(d, admin), 'admin'),
+  r('POST', /^\/admin\/sistema\/caja\/cierre$/, ({ admin }) => cierreCajaEnSistema(d, admin), 'admin'),
   r('POST', /^\/admin\/sistema\/compras$/, ({ admin, body }) => compraEnSistema(d, admin, body), 'admin'),
 
   // Artículos y precios

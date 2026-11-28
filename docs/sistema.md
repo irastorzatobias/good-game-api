@@ -171,7 +171,7 @@ operación real hecha en sistema.exe, con la cuenta de prueba.
 | Acción | Uso 2026 | Qué escribe | Estado |
 |---|---|---|---|
 | Movimiento manual de caja | ~670 | `caja`: retiro a caja general (10), gastos varios (12), anticipo de sueldo (6), devolución de dinero (19), ingreso de caja general (7). | Pendiente. Fácil. |
-| Cierre de caja | 211 | `sal_caja`, `saldocaj`. | Pendiente. |
+| Cierre de caja | 211 | `sal_caja`: la caja abierta queda cerrada hasta hoy con los acumulados (anterior + movimientos) y los cheques en cartera. `saldocaj` no se usa desde 2010. La caja siguiente la abre sistema.exe. | **Escribe** (`acciones/cierreCaja.ts`), con vista previa. Backtest 73% (el resto, cajas editadas después); probado con wine. |
 | Depósito bancario | 2.761 | `deposito`, `dep_cuer`, `caja` (concepto 11); contador `code_dep`; cupones y cheques quedan depositados. | **Escribe** (`acciones/deposito.ts`). Backtest 97% idéntico; probado con wine (2026-11-28). |
 | Cheques de terceros | 289 recibidos, 284 entregados | `cheques` (entrada con el cobro; salida con `ch_fecsa`/`ch_salid`). | Pendiente. |
 | Cupones de tarjeta | 2.507 | `mov_tarj`, generados por cobros con tarjeta. | Pendiente, con la venta. |

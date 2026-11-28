@@ -8,7 +8,13 @@ import { escribir, marcarLeidos, orden, ordenes, responder, solicitar } from './
 import { notaDeVenta } from './dominio/ventas.ts'
 import { VERSION } from './version.ts'
 import { buscarClientes, loginAdmin, quitarCuenta, fijarCuenta } from './dominio/admin.ts'
-import { notaDeVentaEnSistema, presupuestoEnSistema } from './dominio/escritura.ts'
+import { notaDeVentaEnSistema, presupuestoEnSistema } from './dominio/escritura/ventas.ts'
+import { ajusteStockEnSistema, cotizacionEnSistema } from './dominio/escritura/stock.ts'
+import { altaClienteEnSistema, cambioClienteEnSistema } from './dominio/escritura/clientes.ts'
+import { ingresoOrdenEnSistema, materialesOrdenEnSistema, pasoOrdenEnSistema } from './dominio/escritura/servicio.ts'
+import { pendientesCliente, reciboEnSistema } from './dominio/escritura/cobranza.ts'
+import { chequesEnCartera, pagoProveedorEnSistema, pendientesProveedor, proveedoresDelSistema } from './dominio/escritura/proveedores.ts'
+import { maestrosDelSistema, movimientoCajaEnSistema } from './dominio/escritura/caja.ts'
 
 const r = (metodo: string, patron: RegExp, manejar: Ruta['manejar'], acceso: Ruta['acceso'] = 'cliente'): Ruta => ({ metodo, patron, manejar, acceso })
 
@@ -54,8 +60,28 @@ export const rutas = (d: Deps): Ruta[] => [
   r('POST', /^\/admin\/clientes\/([^/]+)\/clave$/, ({ body, params: [c] }) => fijarCuenta(d, c, body), 'admin'),
   r('DELETE', /^\/admin\/clientes\/([^/]+)\/clave$/, ({ params: [c] }) => quitarCuenta(d, c), 'admin'),
 
-  // ---- Escritura en el sistema (solo si config.json tiene "escritura")
-  // body: { cuenta, renglones: [{ articulo, cantidad } | { texto }], observacion? }
+  // ---- Escritura en el sistema (solo si config.json tiene "escritura"). El body de cada una, en dominio/escritura/.
+  // Lo que el panel necesita para armar los pedidos (lee la carpeta en la que escribe)
+  r('GET', /^\/admin\/sistema\/maestros$/, ({ admin }) => maestrosDelSistema(d, admin), 'admin'),
+  r('GET', /^\/admin\/sistema\/clientes\/([^/]+)\/pendientes$/, ({ admin, params: [c] }) => pendientesCliente(d, admin, c), 'admin'),
+  r('GET', /^\/admin\/sistema\/proveedores$/, ({ admin }) => proveedoresDelSistema(d, admin), 'admin'),
+  r('GET', /^\/admin\/sistema\/proveedores\/([^/]+)\/pendientes$/, ({ admin, params: [c] }) => pendientesProveedor(d, admin, c), 'admin'),
+  r('GET', /^\/admin\/sistema\/cheques-en-cartera$/, ({ admin }) => chequesEnCartera(d, admin), 'admin'),
+  // Ventas
   r('POST', /^\/admin\/sistema\/notas-venta$/, ({ admin, body }) => notaDeVentaEnSistema(d, admin, body), 'admin'),
   r('POST', /^\/admin\/sistema\/presupuestos$/, ({ admin, body }) => presupuestoEnSistema(d, admin, body), 'admin'),
+  // Cobranza, pagos y caja
+  r('POST', /^\/admin\/sistema\/recibos$/, ({ admin, body }) => reciboEnSistema(d, admin, body), 'admin'),
+  r('POST', /^\/admin\/sistema\/pagos-proveedores$/, ({ admin, body }) => pagoProveedorEnSistema(d, admin, body), 'admin'),
+  r('POST', /^\/admin\/sistema\/caja$/, ({ admin, body }) => movimientoCajaEnSistema(d, admin, body), 'admin'),
+  // Stock y cotización
+  r('POST', /^\/admin\/sistema\/ajustes-stock$/, ({ admin, body }) => ajusteStockEnSistema(d, admin, body), 'admin'),
+  r('POST', /^\/admin\/sistema\/cotizaciones$/, ({ admin, body }) => cotizacionEnSistema(d, admin, body), 'admin'),
+  // Clientes
+  r('POST', /^\/admin\/sistema\/clientes$/, ({ admin, body }) => altaClienteEnSistema(d, admin, body), 'admin'),
+  r('PATCH', /^\/admin\/sistema\/clientes\/([^/]+)$/, ({ admin, body, params: [c] }) => cambioClienteEnSistema(d, admin, c, body), 'admin'),
+  // Servicio técnico
+  r('POST', /^\/admin\/sistema\/ordenes$/, ({ admin, body }) => ingresoOrdenEnSistema(d, admin, body), 'admin'),
+  r('POST', /^\/admin\/sistema\/ordenes\/(\d+)\/pasos$/, ({ admin, body, params: [n] }) => pasoOrdenEnSistema(d, admin, n, body), 'admin'),
+  r('POST', /^\/admin\/sistema\/ordenes\/(\d+)\/materiales$/, ({ admin, body, params: [n] }) => materialesOrdenEnSistema(d, admin, n, body), 'admin'),
 ]

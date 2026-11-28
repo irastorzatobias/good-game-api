@@ -10,7 +10,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { leerConfig } from './config.ts'
 import { EscritorVfp } from './escritor/escritor.ts'
-import { entradaNotaDeVenta, escribirNotaDeVenta } from './dominio/escritura.ts'
+import { entradaNotaDeVenta, escribirNotaDeVenta } from './dominio/escritura/ventas.ts'
 import { Consultas, cod } from './sistema/consultas.ts'
 import { huella, textoHuella } from './sistema/huella.ts'
 import { Sistema } from './sistema/sistema.ts'
@@ -61,7 +61,7 @@ export async function herramienta(comando: string, args: string[]) {
       console.log('Comprobando el driver de FoxPro...')
       await escritor.probar()
       console.log(`Escribiendo una nota de venta de prueba en ${resolve(copia)} (terminal ${terminal.machin})...`)
-      const r = await escribirNotaDeVenta({ escritor, terminal }, entrada)
+      const r = await escribirNotaDeVenta(escritor, entrada)
       console.log(`Listo. Clave ${r.clave}, NV ${r.comprobante}.`)
       console.log('Para ver qué escribió: good-game-api huella <la copia sin tocar> ' + copia)
     } finally {

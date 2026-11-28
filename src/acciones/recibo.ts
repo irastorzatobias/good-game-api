@@ -13,7 +13,7 @@
 //   - docum: la cabecera, última (el recibo existe para el sistema cuando tiene cabecera).
 
 import { CLAVE_DOC, type Paso, type Plan, type Valor } from '../escritor/plan.ts'
-import { mes, NRO_RECIBO, porRegistro as clavePorRegistro, r2, recorte, visor } from './valores.ts'
+import { codigo2, mes, NRO_RECIBO, porRegistro as clavePorRegistro, r2, recorte, visor } from './valores.ts'
 
 export type Retencion = 'G' | 'I' | 'O' | 'U'
 const RETENCION: Record<Retencion, string> = { G: 'GANANCIAS', I: 'I.V.A.', O: 'INGRESOS BRUTOS', U: 'SUSS' }
@@ -53,7 +53,7 @@ function formaDePago(p: Pago, clave: Valor, maquin: number, soloEfectivo: boolea
     case 'tarjeta':
       return {
         ...base, FP_T_PAGO: 'T', FP_VIEWER: visor('T', p.tarjeta.nombre, 'CUPON Nº', p.cupon, undefined, p.importe),
-        FP_CUIT_T_: p.documento ?? '', FP_NOM_T_: p.titular ?? '', FP_COD_TAR: p.tarjeta.codigo, FP_COD_BCO: String(p.cuotas ?? 0),
+        FP_CUIT_T_: p.documento ?? '', FP_NOM_T_: p.titular ?? '', FP_COD_TAR: p.tarjeta.codigo, FP_COD_BCO: codigo2(p.cuotas ?? 0),
       }
     case 'retencion':
       return { ...base, FP_T_PAGO: p.tipo, FP_VIEWER: visor(p.tipo, 'RETENCION', RETENCION[p.tipo], p.numero, undefined, p.importe) }
@@ -107,7 +107,7 @@ export function planRecibo(e: EntradaRecibo): Plan {
     pasos.push({
       tipo: 'alta', tabla: 'mov_tarj',
       fila: {
-        CP_CODIGO: comprobante, CP_BANCO_: String(p.tarjeta.codigo).padStart(2), CP_FECHA_: { fecha: e.fecha }, CP_CARGA_: { fecha: e.fecha },
+        CP_CODIGO: comprobante, CP_BANCO_: codigo2(p.tarjeta.codigo), CP_FECHA_: { fecha: e.fecha }, CP_CARGA_: { fecha: e.fecha },
         CP_NUMERO: recorte(p.cupon, 15).trimEnd(), CP_D_N_I_: p.documento ?? '', CP_CONCEP: recorte(e.nombre, 20), CP_IMPORT: p.importe,
         CP_KEYDOC: clave, CP_CLAVE_: porRegistro(`cupon${i}`), CP_CANTCUO: p.cuotas ?? 0,
       },

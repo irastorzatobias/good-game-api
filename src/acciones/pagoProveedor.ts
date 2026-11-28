@@ -16,7 +16,7 @@
 // (PR_ALIRETG, PR_BASRETG), y hoy ninguno las tiene. Quien arma la entrada tiene que rechazar esos proveedores.
 
 import { CLAVE_DOC, type Paso, type Plan, type Valor } from '../escritor/plan.ts'
-import { NRO_RECIBO, porRegistro as clavePorRegistro, r2, recorte, visor } from './valores.ts'
+import { codigo2, NRO_RECIBO, porRegistro as clavePorRegistro, r2, recorte, visor } from './valores.ts'
 
 export type PagoProveedor =
   /** `mayor`: sale de la caja mayor (for_pago "D", EFVO MAYOR) en vez de la caja del día. */
@@ -76,7 +76,7 @@ function formaDePago(p: PagoProveedor, clave: Valor, maquin: number): Record<str
     case 'chequePropio':
       return {
         ...base, FP_T_PAGO: 'P', FP_IMPORT: p.importe, FP_VIEWER: visor('P', p.banco.nombre, p.banco.sucursal, p.numero, p.fecha, p.importe),
-        FP_COD_BCO: p.banco.codigo,
+        FP_COD_BCO: codigo2(p.banco.codigo),
       }
     case 'vuelto':
       return { ...base, FP_T_PAGO: 'V', FP_IMPORT: -p.importe, FP_VIEWER: visor('V', 'VUELTO', '', '', undefined, -p.importe) }
@@ -135,7 +135,7 @@ export function planPagoProveedor(e: EntradaPagoProveedor): Plan {
       pasos.push({
         tipo: 'alta', tabla: 'chqprop',
         fila: {
-          CP_CODIGO: clave, CP_BANCO_: p.banco.codigo, CP_FECHA_: { fecha: p.fecha }, CP_CARGA_: { fecha: e.fecha }, CP_NUMERO: recorte(p.numero, 15).trimEnd(),
+          CP_CODIGO: clave, CP_BANCO_: codigo2(p.banco.codigo), CP_FECHA_: { fecha: p.fecha }, CP_CARGA_: { fecha: e.fecha }, CP_NUMERO: recorte(p.numero, 15).trimEnd(),
           CP_CONCEP: recorte(e.nombre, 20), CP_IMPORT: p.importe, CP_NOMBAN: recorte(p.banco.nombre, 15).trimEnd(), CP_CLAVE__: porRegistro(`propio${i}`),
         },
       })

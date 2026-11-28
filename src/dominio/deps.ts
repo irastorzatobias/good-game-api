@@ -2,7 +2,7 @@ import type { ArchivoContenido } from '../app/contenido.ts'
 import type { AppStore } from '../app/store.ts'
 import type { Consultas } from '../sistema/consultas.ts'
 import type { ArchivoPdfs } from '../sistema/pdfs.ts'
-import type { Escritura } from './escritura.ts'
+import type { Escritura } from './escritura/comun.ts'
 
 /**
  * Las fuentes: el sistema y sus PDFs, la base propia de la app y el contenido que edita el local. `escritura` es

@@ -35,6 +35,12 @@ export function visor(tipo: string, a: string, b: string, c: string, fecha: stri
   return v.join('')
 }
 
+/**
+ * Los códigos de dos caracteres (banco de un cheque propio, cuotas de un cupón, tarjeta) van alineados a la derecha
+ * (" 1"), como Str(n, 2). El lector de DBF recorta, así que el banco de pruebas no ve la alineación: va acá.
+ */
+export const codigo2 = (c: string | number) => String(c).trim().padStart(2)
+
 /** Número de recibo (de cliente o de orden de pago) en docum: " " + StrZero(n, 12). */
 export const NRO_RECIBO: Formato = { base: 10, largo: 12, relleno: '0', prefijo: ' ' }
 

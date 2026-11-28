@@ -12,6 +12,12 @@ import { scriptVfp } from './vfp.ts'
 
 export type Resultado = { contadores: Record<string, number> }
 
+/**
+ * El sistema rechazó el plan y no quedó nada escrito: el registro a cambiar no está o ya cambió, otra terminal tiene
+ * tomado un registro, un valor no entra en su campo. Los demás errores son del ayudante o del driver.
+ */
+export class RechazoDelSistema extends Error {}
+
 export interface Escritor {
   ejecutar(plan: Plan): Promise<Resultado>
 }
@@ -56,7 +62,7 @@ export class EscritorVfp implements Escritor {
       if (!r.ok) throw new Error(`${plan.accion}: ${r.error}`)
       if (!r.valor) throw new Error(`${plan.accion}: el sistema no devolvió resultado`)
       const res = JSON.parse(r.valor) as { ok: boolean; error?: string; contadores?: Record<string, number> }
-      if (!res.ok) throw new Error(`${plan.accion}: ${res.error}`)
+      if (!res.ok) throw new RechazoDelSistema(`${plan.accion}: ${res.error}`)
       return { contadores: res.contadores ?? {} }
     })
   }

@@ -68,7 +68,10 @@ function abrir(): Deps & { puerto: number; tablas: Sistema; backups: string; nub
   const sistema = new Consultas(tablas, cfg.sucursal)
   const app = new AppStore(cfg.base)
   app.migrarClaves((dni) => sistema.clientesPorDni(dni)[0]?.CLI_CODIGO as string | undefined, ahora())
-  const escritura = cfg.escritura ? { escritor: new EscritorVfp(cfg.escritura), terminal: terminalDe(cfg.escritura) } : null
+  // Lo que se valida antes de escribir se lee de la misma carpeta en la que se escribe.
+  const escritura = cfg.escritura
+    ? { escritor: new EscritorVfp(cfg.escritura), terminal: terminalDe(cfg.escritura), sistema: new Sistema(cfg.escritura) }
+    : null
   if (escritura) console.log(`Escribe en el sistema de ${cfg.escritura} (terminal ${escritura.terminal.machin}).`)
   return { tablas, sistema, pdfs, app, contenido: new ArchivoContenido(cfg.contenido), escritura, puerto: cfg.puerto, backups: cfg.backups,
     nube: cfg.nube && new Nube(cfg.nube) }

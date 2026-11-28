@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { Tabla } from '../dbf/tabla.ts'
 
+/** Las tablas que la API lee siempre (tienen que estar para que la carpeta sea la del sistema). Las demás se leen igual. */
 export const TABLAS = ['clientes', 'articulo', 'docum', 'doccuer', 'tipodocu', 'rubros', 'dolar_cotiz',
   'ord_repa', 'equipos', 'producto', 'tecnicos', 'ord_status', 'ord_fact', 'or_mater'] as const
 export type NombreTabla = (typeof TABLAS)[number]
@@ -16,7 +17,7 @@ export class SistemaOcupado extends Error {}
 export class Sistema {
   private readonly archivos = new Map<string, string>()
   private readonly cache = new Map<string, { firma: string; tabla: Tabla }>()
-  private readonly fijas = new AsyncLocalStorage<{ tablas: Map<NombreTabla, Tabla>; calculos: Map<string, unknown> }>()
+  private readonly fijas = new AsyncLocalStorage<{ tablas: Map<string, Tabla>; calculos: Map<string, unknown> }>()
   private readonly derivados = new WeakMap<Tabla, Map<string, unknown>>()
   readonly carpeta: string
 
@@ -49,7 +50,7 @@ export class Sistema {
     return calculos.get(clave) as T
   }
 
-  tabla(nombre: NombreTabla): Tabla {
+  tabla(nombre: NombreTabla | (string & {})): Tabla {
     const tablas = this.fijas.getStore()?.tablas
     const fija = tablas?.get(nombre)
     if (fija) return fija
@@ -58,8 +59,9 @@ export class Sistema {
     return tabla
   }
 
-  private leer(nombre: NombreTabla): Tabla {
-    const ruta = this.archivos.get(nombre)!
+  private leer(nombre: string): Tabla {
+    const ruta = this.archivos.get(nombre)
+    if (!ruta) throw new Error(`No está la tabla ${nombre} en ${this.carpeta}`)
     const previa = this.cache.get(nombre)
     try {
       const st = statSync(ruta)
@@ -76,7 +78,7 @@ export class Sistema {
   }
 
   /** Resultado calculado sobre una tabla (un índice, una lista filtrada) que se recalcula solo cuando la tabla cambia. */
-  derivado<T>(nombre: NombreTabla, clave: string, calcular: (t: Tabla) => T): T {
+  derivado<T>(nombre: NombreTabla | (string & {}), clave: string, calcular: (t: Tabla) => T): T {
     const tabla = this.tabla(nombre)
     let m = this.derivados.get(tabla)
     if (!m) this.derivados.set(tabla, (m = new Map()))

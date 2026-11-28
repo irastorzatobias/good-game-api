@@ -17,8 +17,10 @@ está encriptado: todo lo de acá sale de los DBF y se confirma con huellas (cop
 
 ## Verificar una acción
 
-1. Contra los datos reales: `node scripts/verificar-nv.ts <carpeta del sistema>` reconstruye cada NV del año con la
-   receta y la compara campo por campo con la que escribió sistema.exe.
+1. Contra los datos reales: `node scripts/verificar.ts <carpeta del sistema> [acción] [desde]` reconstruye cada
+   operación del año (NV, presupuestos, recibos, órdenes de pago, caja, ajustes, cotizaciones, órdenes, clientes) con su
+   acción y la compara campo por campo con lo que escribió sistema.exe. El lector de DBF recorta los espacios: la
+   alineación de los códigos (" 1" en vez de "1 ") no se ve ahí y se cuida en la acción.
 2. Contra una huella, en la PC del local (no toca el sistema; solo copias):
 
    ```
@@ -46,10 +48,32 @@ está encriptado: todo lo de acá sale de los DBF y se confirma con huellas (cop
 
 ### Escribir desde la API
 
-`POST /admin/sistema/notas-venta` (sesión del panel del local) escribe una NV en el sistema:
+Rutas del panel del local (sesión de admin). Solo funcionan si `config.json` tiene `escritura` (la carpeta donde
+escribe); la API de producción no lo tiene. Lo que se valida antes de escribir (clientes, pendientes, cheques en
+cartera, caja cerrada) se lee de esa misma carpeta. El body de cada una está documentado en `src/dominio/escritura/`.
+Errores: 400 pedido inválido, 404 no existe, 409 el sistema no lo permite (estado, saldo, caja cerrada, registro
+tomado por otra terminal), 503 no se pudo escribir.
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /admin/sistema/maestros` | Conceptos de caja, gastos, tarjetas, bancos, localidades y la cotización |
+| `GET /admin/sistema/clientes/:codigo/pendientes` | Comprobantes del cliente con saldo |
+| `GET /admin/sistema/proveedores`, `…/proveedores/:cuenta/pendientes` | Proveedores y lo que se les debe |
+| `GET /admin/sistema/cheques-en-cartera` | Cheques de terceros que se pueden entregar |
+| `POST /admin/sistema/notas-venta`, `…/presupuestos` | NV / PR con los precios del sistema (lista del cliente × dólar) |
+| `POST /admin/sistema/recibos` | Cobranza: formas de pago y comprobantes que cancela |
+| `POST /admin/sistema/pagos-proveedores` | Orden de pago: efectivo, cheques de terceros y propios, saldo a favor |
+| `POST /admin/sistema/caja` | Movimiento manual de caja (retiro, gasto, ingreso) |
+| `POST /admin/sistema/ajustes-stock` | Ajuste de stock de un artículo |
+| `POST /admin/sistema/cotizaciones` | Cotización del dólar |
+| `POST /admin/sistema/clientes`, `PATCH …/clientes/:codigo` | Alta y modificación de clientes |
+| `POST /admin/sistema/ordenes`, `…/ordenes/:n/pasos`, `…/ordenes/:n/materiales` | Ingreso de órdenes, pasos del taller, materiales |
+
+Todavía no: la orden de pago a proveedores con retención de ganancias (se rechaza), compras, depósitos, cierre de caja,
+artículos y precios, anulaciones y facturación electrónica (AFIP).
+
+Ejemplo: `POST /admin/sistema/notas-venta`
 `{ "cuenta": "1 20758", "renglones": [{ "articulo": "6", "cantidad": 1 }, { "texto": "..." }], "observacion": "..." }`.
-Los precios salen del sistema (lista del cliente × dólar del día). Solo funciona si `config.json` tiene `escritura` (la
-carpeta donde escribe); la API de producción no lo tiene.
 
 Instancia de prueba en la PC del local: `C:\Huella\api-prueba` (puerto 8791, lee y escribe en la copia `C:\Huella\api`,
 base y usuarios propios). Se arranca con las tareas programadas `GG-API-Prueba` y `GG-Tunel-Prueba` (túnel temporal de

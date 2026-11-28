@@ -84,7 +84,7 @@ function formaDePago(p: PagoProveedor, clave: Valor, maquin: number): Record<str
 }
 
 /** Lo que el pago mueve en la caja: el efectivo del día (con el vuelto), los cheques entregados y la caja mayor. */
-function caja(pagos: PagoProveedor[]) {
+export function enCaja(pagos: PagoProveedor[]) {
   const suma = (f: (p: PagoProveedor) => boolean, signo = (p: PagoProveedor) => (p.medio === 'vuelto' ? -1 : 1)) =>
     r2(pagos.filter(f).reduce((s, p) => s + signo(p) * p.importe, 0))
   return {
@@ -94,19 +94,48 @@ function caja(pagos: PagoProveedor[]) {
   }
 }
 
+/** Lo neto que se le entrega al proveedor (el vuelto resta). */
+export const entregado = (pagos: PagoProveedor[]) => r2(pagos.reduce((s, p) => s + (p.medio === 'vuelto' ? -p.importe : p.importe), 0))
+
+/**
+ * Las formas de pago de un comprobante a un proveedor (orden de pago o compra de contado): su renglón en for_pago, los
+ * cheques de terceros que salen de cartera y los cheques propios o transferencias que se emiten.
+ */
+export function pasosDePago(pagos: PagoProveedor[], d: { clave: Valor; nombre: string; fecha: string; terminal: { machin: string; maquin: number } }): Paso[] {
+  for (const p of pagos) if (!(p.importe > 0)) throw new Error('Cada forma de pago tiene que tener un importe mayor que cero')
+  const porRegistro = clavePorRegistro(d.terminal.machin)
+  const pasos: Paso[] = pagos.map((p) => ({ tipo: 'alta', tabla: 'for_pago', fila: formaDePago(p, d.clave, d.terminal.maquin) }))
+  pagos.forEach((p, i) => {
+    if (p.medio === 'chequeTercero') {
+      // Solo uno en cartera: sin destino todavía (los depositados llevan la boleta en CH_DESTI).
+      pasos.push({
+        tipo: 'cambio', tabla: 'cheques', donde: { CH_CLAVE_: p.clave, CH_DESTI: '' },
+        campos: { CH_DESTI: recorte(d.nombre, 20), CH_FECSA: { fecha: d.fecha }, CH_SALID: true },
+      })
+    } else if (p.medio === 'chequePropio') {
+      pasos.push({
+        tipo: 'alta', tabla: 'chqprop',
+        fila: {
+          CP_CODIGO: d.clave, CP_BANCO_: codigo2(p.banco.codigo), CP_FECHA_: { fecha: p.fecha }, CP_CARGA_: { fecha: d.fecha }, CP_NUMERO: recorte(p.numero, 15).trimEnd(),
+          CP_CONCEP: recorte(d.nombre, 20), CP_IMPORT: p.importe, CP_NOMBAN: recorte(p.banco.nombre, 15).trimEnd(), CP_CLAVE__: porRegistro(`propio${i}`),
+        },
+      })
+    }
+  })
+  return pasos
+}
+
 export function planPagoProveedor(e: EntradaPagoProveedor): Plan {
   if (!e.pagos.length) throw new Error('La orden de pago no tiene formas de pago')
-  for (const p of e.pagos) if (!(p.importe > 0)) throw new Error('Cada forma de pago tiene que tener un importe mayor que cero')
   for (const a of e.aplicaciones) if (!a.importe) throw new Error(`Importe inválido para ${a.tipo} ${a.numero}`)
-  const entregado = r2(e.pagos.reduce((s, p) => s + (p.medio === 'vuelto' ? -p.importe : p.importe), 0))
-  if (!(entregado > 0)) throw new Error('La orden de pago no entrega nada')
+  const total = entregado(e.pagos)
+  if (!(total > 0)) throw new Error('La orden de pago no entrega nada')
 
   const clave: Valor = { contador: 'clave', formato: CLAVE_DOC }
   const numero: Valor = { contador: 'numero', formato: NRO_RECIBO }
   const comprobante: Valor = { contador: 'numero', formato: { ...NRO_RECIBO, prefijo: 'RE ' } }
-  const porRegistro = clavePorRegistro(e.terminal.machin)
-  const enCaja = caja(e.pagos)
-  const conCaja = r2(enCaja.pesos + enCaja.cheques + enCaja.mayor) > 0
+  const caja = enCaja(e.pagos)
+  const conCaja = r2(caja.pesos + caja.cheques + caja.mayor) > 0
 
   const pasos: Paso[] = [
     { tipo: 'contador', nombre: 'clave', tabla: 'codemstr', campo: 'DOC_CLAV' },
@@ -123,30 +152,13 @@ export function planPagoProveedor(e: EntradaPagoProveedor): Plan {
       })
     }
   }
-  e.pagos.forEach((p) => pasos.push({ tipo: 'alta', tabla: 'for_pago', fila: formaDePago(p, clave, e.terminal.maquin) }))
-  e.pagos.forEach((p, i) => {
-    if (p.medio === 'chequeTercero') {
-      // Solo uno en cartera: sin destino todavía (los depositados llevan la boleta en CH_DESTI).
-      pasos.push({
-        tipo: 'cambio', tabla: 'cheques', donde: { CH_CLAVE_: p.clave, CH_DESTI: '' },
-        campos: { CH_DESTI: recorte(e.nombre, 20), CH_FECSA: { fecha: e.fecha }, CH_SALID: true },
-      })
-    } else if (p.medio === 'chequePropio') {
-      pasos.push({
-        tipo: 'alta', tabla: 'chqprop',
-        fila: {
-          CP_CODIGO: clave, CP_BANCO_: codigo2(p.banco.codigo), CP_FECHA_: { fecha: p.fecha }, CP_CARGA_: { fecha: e.fecha }, CP_NUMERO: recorte(p.numero, 15).trimEnd(),
-          CP_CONCEP: recorte(e.nombre, 20), CP_IMPORT: p.importe, CP_NOMBAN: recorte(p.banco.nombre, 15).trimEnd(), CP_CLAVE__: porRegistro(`propio${i}`),
-        },
-      })
-    }
-  })
+  pasos.push(...pasosDePago(e.pagos, { clave, nombre: e.nombre, fecha: e.fecha, terminal: e.terminal }))
   if (conCaja) {
     pasos.push({
       tipo: 'alta', tabla: 'caja',
       fila: {
-        CAJ_CODIGO: { contador: 'caja' }, CAJ_FECHA_: { fecha: e.fechaCaja }, CAJ_CONCEP: 4, CAJ_IMPORT: enCaja.pesos, CAJ_INGEGR: 'E',
-        CAJ_OBSERV: comprobante, CAJ_COMENT: recorte(e.nombre, 30), CAJ_DOLAR_: enCaja.mayor, CAJ_CHEQUE: enCaja.cheques, CAJ_CLAVE_: clave,
+        CAJ_CODIGO: { contador: 'caja' }, CAJ_FECHA_: { fecha: e.fechaCaja }, CAJ_CONCEP: 4, CAJ_IMPORT: caja.pesos, CAJ_INGEGR: 'E',
+        CAJ_OBSERV: comprobante, CAJ_COMENT: recorte(e.nombre, 30), CAJ_DOLAR_: caja.mayor, CAJ_CHEQUE: caja.cheques, CAJ_CLAVE_: clave,
       },
     })
   }
@@ -154,7 +166,7 @@ export function planPagoProveedor(e: EntradaPagoProveedor): Plan {
     tipo: 'alta', tabla: 'docum',
     fila: {
       DOC_CLIPRO: 'P', DOC_CUENTA: e.cuenta, DOC_FECEMI: { fecha: e.fecha }, DOC_FECVTO: { fecha: e.fecha }, DOC_TIPDOC: 'RE',
-      DOC_NRODOC: numero, DOC_TOTAL_: entregado, DOC_NETO_1: r2(e.aplicaciones.reduce((s, a) => s + a.neto, 0)),
+      DOC_NRODOC: numero, DOC_TOTAL_: total, DOC_NETO_1: r2(e.aplicaciones.reduce((s, a) => s + a.neto, 0)),
       DOC_MACHIN: e.terminal.machin, DOC_USUARI: e.usuario, DOC_CLAVE_: clave, DOC_PAGADO: true, DOC_MAQUIN: e.terminal.maquin,
       DOC_F_CAJA: { fecha: e.fechaCaja }, DOC_SUCURS: e.terminal.sucursal,
     },

@@ -6,7 +6,7 @@ import { CLAVE_DOC, leerFormato, resolver } from '../../src/escritor/plan.ts'
 import type { Fila } from '../../src/dbf/tabla.ts'
 import { corte, enOrden, fechaVisor, recno, type Caso, type Datos } from './comun.ts'
 
-function pago(fp: Fila): PagoProveedor {
+export function pago(fp: Fila): PagoProveedor {
   const v = String(fp.FP_VIEWER)
   const importe = fp.FP_IMPORT as number
   switch (fp.FP_T_PAGO) {

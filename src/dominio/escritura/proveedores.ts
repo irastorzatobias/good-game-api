@@ -10,13 +10,14 @@ import { contexto, ejecutar, fecha, lista, numero, texto, type Contexto, USUARIO
 import { aplicar } from './cuentaCorriente.ts'
 import { cuentaProveedor } from './lecturas.ts'
 
-function proveedor(c: Contexto, cuenta: string) {
+export function proveedor(c: Contexto, cuenta: string) {
   const p = c.leer.proveedor(cuenta)
   if (!p) throw new HttpError(404, `No existe el proveedor ${JSON.stringify(cuenta)}`)
   return { fila: p, cuenta: cuentaProveedor(p) }
 }
 
-function pago(c: Contexto, p: Record<string, unknown>, usados: Set<string>): PagoProveedor {
+/** Una forma de pago a un proveedor del body, validada contra el sistema (cheques en cartera, bancos). */
+export function leerPago(c: Contexto, p: Record<string, unknown>, usados: Set<string>): PagoProveedor {
   const medio = texto(p, 'medio')
   switch (medio) {
     case 'efectivo':
@@ -82,7 +83,7 @@ export async function pagoProveedorEnSistema(d: Deps, admin: string, body: Recor
   const dia = hoy()
   if (c.leer.cajaCerrada(dia)) throw new HttpError(409, 'La caja de hoy está cerrada')
   const usados = new Set<string>()
-  const pagos = lista(body, 'pagos').map((x) => pago(c, x, usados))
+  const pagos = lista(body, 'pagos').map((x) => leerPago(c, x, usados))
   const aplicaciones: AplicacionProveedor[] = aplicar(body, c.leer.pendientes('P', cuenta)).map((a) => ({
     tipo: a.pendiente.tipo, numero: a.pendiente.numero, importe: a.importe, comprobante: true, saldado: a.saldado,
     neto: netoCancelado(a.importe, a.pendiente),

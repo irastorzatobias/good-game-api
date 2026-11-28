@@ -209,6 +209,10 @@ export class Lecturas {
    * Si la caja de ese día ya se cerró (sal_caja: el cierre cubre del día SC_FECHA_D al SC_FECHA_H; el día abierto no
    * tiene SC_FECHA_H). sistema.exe no deja registrar movimientos en una caja cerrada.
    */
+  /** Un comprobante de un proveedor por tipo y número (para no cargar dos veces el mismo). */
+  comprobanteProveedor(cuenta: string, tipo: string, numero: string) {
+    return this.una('docum', (f) => f('DOC_CLIPRO') === 'P' && f('DOC_CUENTA') === cuenta && f('DOC_TIPDOC') === tipo && f('DOC_NRODOC') === numero && f('DOC_ANULED') !== 'T')
+  }
   cajaCerrada(fecha: string) {
     const f = fecha.replaceAll('-', '')
     return !!this.una('sal_caja', (c) => c('SC_FECHA_H') !== '' && c('SC_FECHA_D') <= f && f <= c('SC_FECHA_H'))

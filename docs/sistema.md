@@ -163,7 +163,7 @@ operación real hecha en sistema.exe, con la cuenta de prueba.
 
 | Acción | Uso 2026 | Qué escribe | Estado |
 |---|---|---|---|
-| Compra (FC/FE de proveedor) | 457 | `docum` P, `doccuer`, stock, `caja` (concepto 3). Sin AFIP: el comprobante lo emite el proveedor. | Pendiente. |
+| Compra o gasto (FC/NC/ND cta. cte., FE/CE/DE contado) | 424 | `docum` P (netos por tasa, percepción, no gravado), `doccuer` y stock si es mercadería; de contado, `caja` (concepto 3/24/12) y formas de pago (`for_pago`, `cheques`, `chqprop`). Sin AFIP. | **Escribe** (`acciones/compra.ts`). Backtest 90% idéntico; probado con wine (2026-11-28). |
 | Pago a proveedor (RE de proveedor) | 258 | `recibos`, `for_pago`, `caja` (concepto 4), `chqprop` (cheques propios). | Pendiente. |
 
 ### Caja, bancos y tarjetas

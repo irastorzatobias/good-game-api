@@ -2,6 +2,7 @@
 // propios o transferencias, vuelto) y qué comprobantes pendientes y saldo a favor cancela.
 
 import { netoCancelado, planPagoProveedor, type AplicacionProveedor, type PagoProveedor } from '../../acciones/pagoProveedor.ts'
+import { planAltaProveedor, planCambioProveedor, type FichaProveedor } from '../../acciones/proveedor.ts'
 import { CLAVE_DOC, formatear } from '../../escritor/plan.ts'
 import { hoy } from '../../fechas.ts'
 import { HttpError } from '../../http.ts'
@@ -47,6 +48,62 @@ export function leerPago(c: Contexto, p: Record<string, unknown>, usados: Set<st
     default:
       throw new HttpError(400, `Medio de pago desconocido: ${medio} (efectivo, chequeTercero, chequePropio, vuelto)`)
   }
+}
+
+/** La ficha del body: solo los campos que vienen (en una modificación, lo que no viene no cambia). */
+function fichaProveedor(c: Contexto, body: Record<string, unknown>): FichaProveedor {
+  const f: FichaProveedor = {}
+  for (const k of ['nombre', 'fantasia', 'direccion', 'barrio', 'telefono', 'email', 'cuit', 'ingresosBrutos'] as const) {
+    const v = texto(body, k, true)
+    if (v !== undefined) f[k] = v
+  }
+  const tipoIva = numero(body, 'tipoIva', true)
+  if (tipoIva !== undefined) f.tipoIva = tipoIva
+  const ib = texto(body, 'condicionIb', true)
+  if (ib !== undefined) {
+    if (ib !== 'I' && ib !== 'N' && ib !== 'E') throw new HttpError(400, 'condicionIb: I (inscripto), N (no inscripto) o E (exento)')
+    f.condicionIb = ib
+  }
+  const localidad = numero(body, 'localidad', true)
+  if (localidad !== undefined) {
+    const l = c.leer.localidad(localidad)
+    if (!l) throw new HttpError(404, `No existe la localidad ${localidad}`)
+    f.localidad = l
+  }
+  return f
+}
+
+/** GET /admin/sistema/proveedores/:cuenta — la ficha del proveedor. */
+export function proveedorDelSistema(d: Deps, admin: string, cuenta: string) {
+  const { fila: p, cuenta: cta } = proveedor(contexto(d, admin), cuenta)
+  return {
+    cuenta: cta, nombre: p.PR_NOMBRE, fantasia: p.PR_FANTAS, direccion: p.PR_DIRECC, barrio: p.PR_BARRIO, telefono: p.PR_TELEFO, email: p.PR_E_MAIL,
+    tipoIva: p.PR_CODIVA || null, cuit: p.PR_CUIT__, condicionIb: p.PR_COND_IB || null, ingresosBrutos: p.PR_INGB,
+    localidad: p.PR_CODLOC ? { codigo: p.PR_CODLOC, nombre: p.PR_LOCALI, postal: p.PR_POSTAL_ } : null,
+  }
+}
+
+/**
+ * POST /admin/sistema/proveedores — body: { nombre, fantasia?, direccion?, barrio?, telefono?, email?, tipoIva?, cuit?,
+ * condicionIb? (I, N, E), ingresosBrutos?, localidad? (PB_CODI) }
+ */
+export async function altaProveedorEnSistema(d: Deps, admin: string, body: Record<string, unknown>) {
+  const c = contexto(d, admin)
+  const f = fichaProveedor(c, body)
+  const cuit = f.cuit?.replace(/\D/g, '')
+  if (cuit && c.leer.proveedores().some((p) => p.PR_CUIT__ === cuit)) throw new HttpError(409, `Ya hay un proveedor con el CUIT ${cuit}`)
+  const sucursal = c.e.terminal.sucursal
+  const { contadores } = await ejecutar(c, () => planAltaProveedor(f, sucursal))
+  return { cuenta: sucursal + String(contadores.codigo).padStart(6), nombre: f.nombre?.trim().toUpperCase() }
+}
+
+/** PATCH /admin/sistema/proveedores/:cuenta — mismo body que el alta, todo opcional. */
+export async function cambioProveedorEnSistema(d: Deps, admin: string, cuenta: string, body: Record<string, unknown>) {
+  const c = contexto(d, admin)
+  const { cuenta: cta } = proveedor(c, cuenta)
+  const f = fichaProveedor(c, body)
+  await ejecutar(c, () => planCambioProveedor(cta, f))
+  return { cuenta: cta, cambiados: Object.keys(f) }
 }
 
 /** GET /admin/sistema/proveedores — los proveedores con su cuenta en el sistema. */

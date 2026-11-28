@@ -16,6 +16,7 @@ import { casosDeposito } from './verificar/depositos.ts'
 import { casosAltaArticulo } from './verificar/articulos.ts'
 import { casosCompra } from './verificar/compras.ts'
 import { casosCierre } from './verificar/cierres.ts'
+import { casosAltaProveedor } from './verificar/proveedores.ts'
 
 // DOC_PAGADO / DOC_ANULED: estado posterior a la carga (se cobra, se anula); no lo escribe la acción.
 const ESTADO_DOC = ['DOC_PAGADO', 'DOC_ANULED']
@@ -46,6 +47,7 @@ const ACCIONES: Record<string, (d: Datos, desde: string) => number> = {
   // El stock lo mueven después las ventas, compras y ajustes.
   compra: (d, desde) => informar(`Comprobantes de proveedores desde ${desde}`, casosCompra(d, desde), { ignorar: ['DOC_HOWPAG', 'DOC_PAGADO', 'DOC_UPDATE', 'CAJ_CTRL__', 'CP_CONFIR', 'CP_ULTIMO', 'CP_RESUME', 'CP_SENAL_', 'CP_CUENTA', 'CP_ANULADO'] }),
   cierre: (d, desde) => informar(`Cierres de caja desde ${desde}`, casosCierre(d, desde)),
+  proveedor: (d) => informar('Últimos 100 proveedores', casosAltaProveedor(d), { ignorar: ['PR_UPDATED', 'PR_ACTIVO'] }),
   articulo: (d) => informar('Últimos 300 artículos', casosAltaArticulo(d), { ignorar: ['AR_CANT', 'AR_CAN2', 'AR_CANI', 'AR_STOC', 'AR_UPDATED'] }),
   cliente: (d) => informar('Últimos 300 clientes', casosAltaCliente(d), { ignorar: CLIENTE_DESPUES }),
 }

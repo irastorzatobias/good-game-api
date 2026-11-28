@@ -13,7 +13,9 @@ import { ajusteStockEnSistema, cotizacionEnSistema } from './dominio/escritura/s
 import { altaClienteEnSistema, cambioClienteEnSistema } from './dominio/escritura/clientes.ts'
 import { equiposCliente, ingresoOrdenEnSistema, materialesOrdenEnSistema, pasoOrdenEnSistema } from './dominio/escritura/servicio.ts'
 import { pendientesCliente, reciboEnSistema } from './dominio/escritura/cobranza.ts'
-import { chequesEnCartera, pagoProveedorEnSistema, pendientesProveedor, proveedoresDelSistema } from './dominio/escritura/proveedores.ts'
+import {
+  altaProveedorEnSistema, cambioProveedorEnSistema, chequesEnCartera, pagoProveedorEnSistema, pendientesProveedor, proveedorDelSistema, proveedoresDelSistema,
+} from './dominio/escritura/proveedores.ts'
 import { actualizarPreciosEnSistema, altaArticuloEnSistema, articuloDelSistema, cambioArticuloEnSistema } from './dominio/escritura/articulos.ts'
 import { cuponesEnCartera, depositoEnSistema } from './dominio/escritura/bancos.ts'
 import { compraEnSistema } from './dominio/escritura/compras.ts'
@@ -70,6 +72,9 @@ export const rutas = (d: Deps): Ruta[] => [
   r('GET', /^\/admin\/sistema\/clientes\/([^/]+)\/equipos$/, ({ admin, params: [c] }) => equiposCliente(d, admin, c), 'admin'),
   r('GET', /^\/admin\/sistema\/clientes\/([^/]+)\/pendientes$/, ({ admin, params: [c] }) => pendientesCliente(d, admin, c), 'admin'),
   r('GET', /^\/admin\/sistema\/proveedores$/, ({ admin }) => proveedoresDelSistema(d, admin), 'admin'),
+  r('POST', /^\/admin\/sistema\/proveedores$/, ({ admin, body }) => altaProveedorEnSistema(d, admin, body), 'admin'),
+  r('GET', /^\/admin\/sistema\/proveedores\/([^/]+)$/, ({ admin, params: [c] }) => proveedorDelSistema(d, admin, c), 'admin'),
+  r('PATCH', /^\/admin\/sistema\/proveedores\/([^/]+)$/, ({ admin, body, params: [c] }) => cambioProveedorEnSistema(d, admin, c, body), 'admin'),
   r('GET', /^\/admin\/sistema\/proveedores\/([^/]+)\/pendientes$/, ({ admin, params: [c] }) => pendientesProveedor(d, admin, c), 'admin'),
   r('GET', /^\/admin\/sistema\/cheques-en-cartera$/, ({ admin }) => chequesEnCartera(d, admin), 'admin'),
   r('GET', /^\/admin\/sistema\/cupones-en-cartera$/, ({ admin }) => cuponesEnCartera(d, admin), 'admin'),

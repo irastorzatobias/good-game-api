@@ -188,6 +188,9 @@ Los códigos de `for_pago.FP_T_PAGO` (T, C, E, V, P, D, O, G, I, U, R...) se dec
 | Cotización del dólar | 4 | `dolar_cotiz`. | Pendiente. Fácil. |
 | Alta / edición de artículo | — | `articulo`. | **Escribe.** Backtest de altas 64% idéntico (difiere `AR_PVEN` viejo y `AR_USA_`); probado con wine. |
 
+| Alta / edición de proveedor | 8 altas en 2026 | `proveedo` (código siguiente por sucursal, `PR_CLASPRO` "P", localidad de `pueblos`). | **Escribe** (`acciones/proveedor.ts`). Backtest 88%; probado con wine. |
+| Conciliación bancaria | 3.506 renglones en 2026 | `conciliaciones_bancarias` (por banco y resumen, saldo corrido), `deposito.DP_RESUME`, `chqprop.CP_RESUME`. | **Pendiente de huella:** el fuente del form no se capturó (el menú Bancos falla en la extracción) y los datos no alcanzan para saber cómo se numera el resumen ni si el form lo reescribe entero. |
+
 Sin uso en 2026: remitos, retenciones, notas de pedido, pagos a empleados, reingresos.
 
 ### Orden propuesto

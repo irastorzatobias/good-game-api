@@ -6,7 +6,7 @@
 // agregar (lo mismo que hace sistema.exe al corregir un comprobante) y devuelve el error.
 // Un contador ya avanzado no se devuelve: queda un número salteado, nunca uno repetido.
 
-import { esContador, esFecha, esSuma, type Formato, type Plan, type Suma, type Valor } from './plan.ts'
+import { esContador, esFecha, esRegistro, esSuma, type Formato, type Plan, type Suma, type Valor } from './plan.ts'
 
 /** Literal de texto de FoxPro: elige un delimitador que no aparezca en el texto. */
 export function texto(s: string): string {
@@ -38,7 +38,12 @@ function valor(v: Valor): string {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v.fecha)) throw new Error(`Fecha inválida: ${v.fecha}`)
     return `{^${v.fecha}}`
   }
-  if (esContador(v)) return v.formato ? formato(v.formato, variable(v.contador)) : variable(v.contador)
+  if (esContador(v) || esRegistro(v)) {
+    const nombre = esContador(v) ? v.contador : v.registro
+    const mas = esContador(v) && v.mas ? ` + ${numero(v.mas)}` : ''
+    const n = `(${variable(nombre)}${mas})`
+    return v.formato ? formato(v.formato, n) : n
+  }
   throw new Error(`Valor inválido: ${JSON.stringify(v)}`)
 }
 
@@ -73,7 +78,10 @@ const asignacion = (campo: string, v: Valor | Suma) => (esSuma(v) ? `${campo} WI
  */
 export function scriptVfp(plan: Plan): string {
   const altas = plan.pasos.filter((p) => p.tipo === 'alta').length
-  const contadores = plan.pasos.flatMap((p) => (p.tipo === 'contador' || p.tipo === 'siguiente' ? [p.nombre] : []))
+  const contadores = plan.pasos.flatMap((p) =>
+    p.tipo === 'contador' || p.tipo === 'siguiente' ? [p.nombre]
+    : p.tipo === 'alta' ? Object.values(p.fila).flatMap((v) => (esRegistro(v) ? [v.registro] : []))
+    : [])
   const l: string[] = [
     `* good-game-api: ${plan.accion.replace(/[\r\n]/g, ' ')}`,
     'LOCAL lcRes, lnI, lnAltas',
@@ -117,8 +125,26 @@ export function scriptVfp(plan: Plan): string {
     } else if (p.tipo === 'siguiente') {
       const alias = `gg_s${i}`
       const v = variable(p.nombre)
+      const campo = campoValido(p.campo)
+      if (p.periodo) {
+        const fecha = (f: string) => valor({ fecha: f })
+        l.push(
+          `* siguiente ${p.nombre}: ${p.tabla}.${campo} entre ${p.periodo.desde} y ${p.periodo.hasta}`,
+          'IF EMPTY(gg_err)',
+          `  USE ${tablaValida(p.tabla)} IN 0 SHARED AGAIN ALIAS ${alias}`,
+          `  SELECT ${alias}`,
+          `  lnMax${i} = 0`,
+          `  CALCULATE MAX(VAL(TRANSFORM(${campo}))) FOR BETWEEN(${campoValido(p.periodo.fecha)}, ${fecha(p.periodo.desde)}, ${fecha(p.periodo.hasta)}) AND !DELETED() TO lnMax${i}`,
+          `  ${v} = 1 + IIF(EMPTY(lnMax${i}), 0, lnMax${i})`,
+          'ENDIF',
+        )
+        locales.push(`lnMax${i}`)
+        abiertas.add(alias)
+        return
+      }
+      if (!p.tag) throw new Error(`siguiente ${p.nombre}: falta el índice`)
       l.push(
-        `* siguiente ${p.nombre}: ${p.tabla}.${p.campo} (último por ${p.tag})`,
+        `* siguiente ${p.nombre}: ${p.tabla}.${campo} (último por ${p.tag})`,
         'IF EMPTY(gg_err)',
         `  USE ${tablaValida(p.tabla)} IN 0 SHARED AGAIN ALIAS ${alias} ORDER TAG ${campoValido(p.tag)}`,
         ...(p.prefijo
@@ -182,7 +208,9 @@ export function scriptVfp(plan: Plan): string {
       abiertas.add(alias)
     } else {
       const t = tablaValida(p.tabla)
-      const campos = Object.keys(p.fila).map(campoValido)
+      // Los campos con el número de registro se completan después del INSERT, cuando ya se sabe cuál es.
+      const campos = Object.keys(p.fila).map(campoValido).filter((c) => !esRegistro(p.fila[c]))
+      const porRegistro = Object.entries(p.fila).flatMap(([c, v]) => (esRegistro(v) ? [[c, v] as const] : []))
       l.push(
         'IF EMPTY(gg_err)',
         `  IF !USED(${texto(t)})`,
@@ -197,6 +225,7 @@ export function scriptVfp(plan: Plan): string {
         '    lnAltas = lnAltas + 1',
         `    laAltas[lnAltas, 1] = ${texto(t)}`,
         `    laAltas[lnAltas, 2] = RECNO(${texto(t)})`,
+        ...porRegistro.flatMap(([c, v]) => [`    ${variable(v.registro)} = RECNO(${texto(t)})`, `    REPLACE ${c} WITH ${valor(v)} IN ${t}`]),
         '  ENDIF',
         'ENDIF',
       )

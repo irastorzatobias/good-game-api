@@ -9,7 +9,15 @@
 export type Formato = { base: 10 | 16; largo: number; relleno: ' ' | '0'; prefijo: string }
 
 /** Valor de un campo. Las fechas van marcadas porque FoxPro las escribe distinto que el texto. */
-export type Valor = string | number | boolean | { fecha: string | null } | { contador: string; formato?: Formato }
+export type Valor =
+  | string | number | boolean | { fecha: string | null }
+  /** Un contador del plan (más `mas`, para numerar varios registros seguidos con un solo número tomado). */
+  | { contador: string; formato?: Formato; mas?: number }
+  /**
+   * El número de registro que le toca al alta, escrito con `formato` (sistema.exe arma así la clave de cheques y cupones:
+   * la letra de la terminal + Str(RecNo(), 7)). Queda como contador con ese nombre.
+   */
+  | { registro: string; formato: Formato }
 
 /** En un cambio, suma al valor que tiene el registro en ese momento (stock, saldos): nunca se pisa con un valor leído antes. */
 export type Suma = { suma: number }
@@ -25,9 +33,14 @@ export type Paso =
    * no tienen contador (ajustes de stock, órdenes): Go Bottom y uno más. `campo` puede ser numérico o texto con el número.
    */
   | {
-    tipo: 'siguiente'; nombre: string; tabla: string; campo: string; tag: string
+    tipo: 'siguiente'; nombre: string; tabla: string; campo: string; tag?: string
     /** Solo entre los valores que empiezan así (el código de cliente: sucursal + número); el número es lo que sigue. */
     prefijo?: string
+    /**
+     * Numeración que vuelve a empezar por período (los movimientos de caja por día, los cheques por mes): el más alto
+     * de `campo` entre los registros con `fecha` entre `desde` y `hasta`, más uno.
+     */
+    periodo?: { fecha: string; desde: string; hasta: string }
   }
   /** Agrega un registro. Los campos que no figuran quedan vacíos, como los deja sistema.exe. */
   | { tipo: 'alta'; tabla: string; fila: Record<string, Valor> }
@@ -43,7 +56,8 @@ export type Plan = { accion: string; pasos: Paso[] }
 export const CLAVE_DOC: Formato = { base: 16, largo: 7, relleno: ' ', prefijo: 'P' }
 
 export const esFecha = (v: Valor | Suma): v is { fecha: string | null } => typeof v === 'object' && 'fecha' in v
-export const esContador = (v: Valor | Suma): v is { contador: string; formato?: Formato } => typeof v === 'object' && 'contador' in v
+export const esContador = (v: Valor | Suma): v is { contador: string; formato?: Formato; mas?: number } => typeof v === 'object' && 'contador' in v
+export const esRegistro = (v: Valor | Suma): v is { registro: string; formato: Formato } => typeof v === 'object' && 'registro' in v
 export const esSuma = (v: Valor | Suma): v is Suma => typeof v === 'object' && 'suma' in v
 
 /** Escribe un número con un formato. El escritor de FoxPro hace exactamente lo mismo (gg_num en vfp.ts). */
@@ -67,9 +81,11 @@ export type CambioResuelto = { tabla: string; donde: Donde; campos: Record<strin
 function resolvedor(plan: Plan, contadores: Record<string, number>) {
   return (v: Valor): Simple => {
     if (esFecha(v)) return v.fecha
-    if (esContador(v)) {
-      const n = contadores[v.contador]
-      if (n === undefined) throw new Error(`${plan.accion}: falta el contador ${v.contador}`)
+    if (esContador(v) || esRegistro(v)) {
+      const nombre = esContador(v) ? v.contador : v.registro
+      const base = contadores[nombre]
+      if (base === undefined) throw new Error(`${plan.accion}: falta el contador ${nombre}`)
+      const n = base + (esContador(v) ? (v.mas ?? 0) : 0)
       return v.formato ? formatear(n, v.formato) : n
     }
     return v

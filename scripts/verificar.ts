@@ -9,11 +9,14 @@ import { casosVenta } from './verificar/ventas.ts'
 import { casosAjuste, casosCotizacion } from './verificar/stock.ts'
 import { casosAltaCliente } from './verificar/clientes.ts'
 import { casosIngresoOrden } from './verificar/servicio.ts'
+import { casosRecibo } from './verificar/recibos.ts'
 
 // DOC_PAGADO / DOC_ANULED: estado posterior a la carga (se cobra, se anula); no lo escribe la acción.
 const ESTADO_DOC = ['DOC_PAGADO', 'DOC_ANULED']
 const ORDEN_DESPUES = ['OR_ESTADO_', 'OR_TECNICO', 'OR_FEC_INI', 'OR_HOR_INI', 'OR_FEC_FIN', 'OR_HOR_FIN', 'OR_FEC_ENT', 'OR_HOR_ENT', 'OR_PRE_TOT',
   'OR_FACTURA', 'OR_OBSREP1', 'OR_OBSREP2', 'OR_OBSREP3', 'OR_I_MOBRA', 'OR_IMOCOBR', 'OR_OBSPRE1', 'OR_OBSPRE2', 'OR_OBSPRE3', 'OR_OBSPRE4', 'OR_OBSERVA']
+const RECIBO_DESPUES = [...ESTADO_DOC, 'CAJ_CTRL__', 'CH_DESTI', 'CH_FECSA', 'CH_SALID', 'CH_SUPRO', 'CH_PROVE', 'CH_DEVOL', 'CH_DEV_P', 'CH_REC_P', 'CH_SUCNUE', 'CH_CTA_T',
+  'CP_CONFIR', 'CP_ULTIMO', 'CP_RESUME', 'CP_DESTIN', 'CP_FECSAL', 'CP_COBRCUO', 'CP_COBRIMP']
 const CLIENTE_DESPUES = ['CLI_VENDE', 'CLI_LISTA', 'CLI_L_CRED', 'CLI_PLAZO_', 'CLI_TIPCLI', 'CLI_CLACLI', 'CLI_CRITER', 'CLI_ACTIVO', 'CLI_MARCA_', 'CLI_F_ADEU', 'CLI_F_VENC', 'CLI_ENCARG', 'CLI_INGB', 'CLI_TINGB']
 
 const ACCIONES: Record<string, (d: Datos, desde: string) => number> = {
@@ -25,6 +28,8 @@ const ACCIONES: Record<string, (d: Datos, desde: string) => number> = {
   // Lo que se carga después del alta en la ficha (vendedor, lista, crédito, clasificación) no es parte del alta.
   // Lo que la orden recibe después del ingreso (técnico, fechas de taller, presupuesto, informe, factura, estado).
   orden: (d, desde) => informar(`Órdenes ingresadas desde ${desde}`, casosIngresoOrden(d, desde), { ignorar: ORDEN_DESPUES }),
+  // Lo que pasa con el recibo después (control de caja, destino de los cheques, conciliación de cupones).
+  recibo: (d, desde) => informar(`Recibos de clientes desde ${desde}`, casosRecibo(d, desde), { ignorar: RECIBO_DESPUES }),
   cliente: (d) => informar('Últimos 300 clientes', casosAltaCliente(d), { ignorar: CLIENTE_DESPUES }),
 }
 

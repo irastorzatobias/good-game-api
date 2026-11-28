@@ -7,3 +7,4 @@ config.json
 nube/.dev.vars
 .wrangler
 nube/worker-configuration.d.ts
+docs/reverse/

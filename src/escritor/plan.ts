@@ -11,19 +11,40 @@ export type Formato = { base: 10 | 16; largo: number; relleno: ' ' | '0'; prefij
 /** Valor de un campo. Las fechas van marcadas porque FoxPro las escribe distinto que el texto. */
 export type Valor = string | number | boolean | { fecha: string | null } | { contador: string; formato?: Formato }
 
+/** En un cambio, suma al valor que tiene el registro en ese momento (stock, saldos): nunca se pisa con un valor leído antes. */
+export type Suma = { suma: number }
+
+/** Cómo se ubica un registro existente: igualdad exacta de campos (el texto se compara con el largo del campo). */
+export type Donde = Record<string, string | number>
+
 export type Paso =
   /** Reserva el próximo valor de un contador (tabla de un solo registro) y lo deja con ese nombre para los campos. */
   | { tipo: 'contador'; nombre: string; tabla: string; campo: string }
+  /**
+   * Número siguiente al más alto de una tabla (el último por el índice `tag`), como hace sistema.exe con los números que
+   * no tienen contador (ajustes de stock, órdenes): Go Bottom y uno más. `campo` puede ser numérico o texto con el número.
+   */
+  | {
+    tipo: 'siguiente'; nombre: string; tabla: string; campo: string; tag: string
+    /** Solo entre los valores que empiezan así (el código de cliente: sucursal + número); el número es lo que sigue. */
+    prefijo?: string
+  }
   /** Agrega un registro. Los campos que no figuran quedan vacíos, como los deja sistema.exe. */
   | { tipo: 'alta'; tabla: string; fila: Record<string, Valor> }
+  /**
+   * Cambia campos de UN registro vigente, ubicado por `donde`. Si no hay ninguno o hay más de uno, el plan falla y se
+   * deshace: nunca se cambia un registro que no sea el esperado.
+   */
+  | { tipo: 'cambio'; tabla: string; donde: Donde; campos: Record<string, Valor | Suma> }
 
 export type Plan = { accion: string; pasos: Paso[] }
 
 /** Contadores con la clave interna de los comprobantes: "P" y el número en hexadecimal, 8 caracteres (P  2F4D6). */
 export const CLAVE_DOC: Formato = { base: 16, largo: 7, relleno: ' ', prefijo: 'P' }
 
-export const esFecha = (v: Valor): v is { fecha: string | null } => typeof v === 'object' && 'fecha' in v
-export const esContador = (v: Valor): v is { contador: string; formato?: Formato } => typeof v === 'object' && 'contador' in v
+export const esFecha = (v: Valor | Suma): v is { fecha: string | null } => typeof v === 'object' && 'fecha' in v
+export const esContador = (v: Valor | Suma): v is { contador: string; formato?: Formato } => typeof v === 'object' && 'contador' in v
+export const esSuma = (v: Valor | Suma): v is Suma => typeof v === 'object' && 'suma' in v
 
 /** Escribe un número con un formato. El escritor de FoxPro hace exactamente lo mismo (gg_num en vfp.ts). */
 export function formatear(n: number, f: Formato): string {
@@ -38,11 +59,13 @@ export function leerFormato(s: string, f: Formato): number | null {
   return Number.isFinite(n) && formatear(n, f) === s ? n : null
 }
 
-export type Alta = { tabla: string; fila: Record<string, string | number | boolean | null> }
+type Simple = string | number | boolean | null
+export type Alta = { tabla: string; fila: Record<string, Simple> }
+/** Un cambio con los contadores resueltos; las sumas quedan como { suma } porque dependen del valor del momento. */
+export type CambioResuelto = { tabla: string; donde: Donde; campos: Record<string, Simple | Suma> }
 
-/** Las altas del plan con los contadores ya resueltos: lo que quedaría escrito si los contadores valen eso. */
-export function resolver(plan: Plan, contadores: Record<string, number>): Alta[] {
-  const valor = (v: Valor) => {
+function resolvedor(plan: Plan, contadores: Record<string, number>) {
+  return (v: Valor): Simple => {
     if (esFecha(v)) return v.fecha
     if (esContador(v)) {
       const n = contadores[v.contador]
@@ -51,7 +74,20 @@ export function resolver(plan: Plan, contadores: Record<string, number>): Alta[]
     }
     return v
   }
-  return plan.pasos
-    .filter((p) => p.tipo === 'alta')
-    .map((p) => ({ tabla: p.tabla, fila: Object.fromEntries(Object.entries(p.fila).map(([k, v]) => [k, valor(v)])) }))
+}
+
+/** Las altas del plan con los contadores ya resueltos: lo que quedaría escrito si los contadores valen eso. */
+export function resolver(plan: Plan, contadores: Record<string, number>): Alta[] {
+  const valor = resolvedor(plan, contadores)
+  return plan.pasos.flatMap((p) =>
+    p.tipo === 'alta' ? [{ tabla: p.tabla, fila: Object.fromEntries(Object.entries(p.fila).map(([k, v]) => [k, valor(v)])) }] : [])
+}
+
+/** Los cambios del plan con los contadores resueltos, en orden. */
+export function resolverCambios(plan: Plan, contadores: Record<string, number>): CambioResuelto[] {
+  const valor = resolvedor(plan, contadores)
+  return plan.pasos.flatMap((p) =>
+    p.tipo === 'cambio'
+      ? [{ tabla: p.tabla, donde: p.donde, campos: Object.fromEntries(Object.entries(p.campos).map(([k, v]) => [k, esSuma(v) ? v : valor(v)])) }]
+      : [])
 }

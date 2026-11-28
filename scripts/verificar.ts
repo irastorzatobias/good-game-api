@@ -1,0 +1,36 @@
+// Verifica las acciones contra lo que escribió sistema.exe en el año (solo lee la carpeta).
+//
+//   node scripts/verificar.ts <carpeta del sistema> [acción] [desde AAAA-MM-DD]
+//
+// Sin acción, corre todas. Acciones: ver ACCIONES abajo.
+
+import { Datos, informar } from './verificar/comun.ts'
+import { casosVenta } from './verificar/ventas.ts'
+import { casosAjuste, casosCotizacion } from './verificar/stock.ts'
+import { casosAltaCliente } from './verificar/clientes.ts'
+
+// DOC_PAGADO / DOC_ANULED: estado posterior a la carga (se cobra, se anula); no lo escribe la acción.
+const ESTADO_DOC = ['DOC_PAGADO', 'DOC_ANULED']
+const CLIENTE_DESPUES = ['CLI_VENDE', 'CLI_LISTA', 'CLI_L_CRED', 'CLI_PLAZO_', 'CLI_TIPCLI', 'CLI_CLACLI', 'CLI_CRITER', 'CLI_ACTIVO', 'CLI_MARCA_', 'CLI_F_ADEU', 'CLI_F_VENC', 'CLI_ENCARG', 'CLI_INGB', 'CLI_TINGB']
+
+const ACCIONES: Record<string, (d: Datos, desde: string) => number> = {
+  nv: (d, desde) => informar(`NV vigentes desde ${desde}`, casosVenta(d, 'NV', desde), { ignorar: ESTADO_DOC }),
+  presupuesto: (d, desde) => informar(`PR vigentes desde ${desde}`, casosVenta(d, 'PR', desde), { ignorar: ESTADO_DOC }),
+  // AS_FEC_DEV / AS_PROVEED / AS_DESCRIP / AS_COMENTA: los completa después el seguimiento de RMA, no el ajuste.
+  ajuste: (d, desde) => informar(`Ajustes de stock desde ${desde}`, casosAjuste(d, desde), { ignorar: ['AS_FEC_DEV', 'AS_PROVEED', 'AS_DESCRIP', 'AS_COMENTA'] }),
+  cotizacion: (d, desde) => informar(`Cotizaciones desde ${desde}`, casosCotizacion(d, desde)),
+  // Lo que se carga después del alta en la ficha (vendedor, lista, crédito, clasificación) no es parte del alta.
+  cliente: (d) => informar('Últimos 300 clientes', casosAltaCliente(d), { ignorar: CLIENTE_DESPUES }),
+}
+
+const [carpeta, accion, desde = '2026-01-01'] = process.argv.slice(2)
+if (!carpeta || (accion && !ACCIONES[accion])) {
+  console.error(`Uso: node scripts/verificar.ts <carpeta del sistema> [${Object.keys(ACCIONES).join('|')}] [desde AAAA-MM-DD]`)
+  process.exit(1)
+}
+const datos = new Datos(carpeta)
+for (const [nombre, correr] of Object.entries(ACCIONES)) {
+  if (accion && accion !== nombre) continue
+  console.log(`\n== ${nombre}`)
+  correr(datos, desde)
+}

@@ -1,10 +1,13 @@
-// Nota de venta (NV) tal como la escribe sistema.exe. Deducido de las NV reales de 2026 y verificado contra ellas con
-// `node scripts/verificar-nv.ts <carpeta del sistema>`; la huella de una NV cargada a mano lo confirma.
+// Nota de venta (NV) y presupuesto (PR) tal como los escribe sistema.exe: comparten el grabado de REGISTRAR_VENTAS y
+// solo cambian el tipo, el contador del número y el estado inicial (la NV nace pagada, el PR no). Deducido de los NV/PR
+// reales de 2026 y verificado contra ellos con `node scripts/verificar-nv.ts` / `verificar-presupuesto.ts`; el código
+// fuente descifrado del grabado lo confirma (docs/reverse).
 //
 // Escribe: los renglones en doccuer (y su texto libre en doctexto) y la cabecera en docum, que va última: un comprobante
 // existe para el sistema cuando tiene cabecera, así que si algo falla a mitad no queda una NV a medias a la vista.
-// Usa dos contadores: la clave interna (codemstr.DOC_CLAV) y el número de NV (numeros.N_NOTAVTA).
-// No toca caja, formas de pago ni stock: eso pasa cuando el local la factura o la cobra.
+// Usa dos contadores: la clave interna (codemstr.DOC_CLAV, compartida por tipo de comprobante) y el número visible
+// (numeros.N_NOTAVTA o numeros.N_PRESUP).
+// No toca caja, formas de pago ni stock: eso pasa cuando el local factura o cobra.
 
 import { CLAVE_DOC, type Formato, type Paso, type Plan, type Valor } from '../escritor/plan.ts'
 
@@ -29,11 +32,17 @@ export type EntradaNv = {
   dolar: number // cotización vigente
   observacion?: string
   bonificacion?: number // % sobre el total (DOC_PORBON)
-  /** Estado con el que nace. Las NV vigentes del sistema tienen DOC_PAGADO en .T.: a confirmar con una huella. */
+  /** Estado con el que nace. Solo lo usa la NV (nace pagada); el PR nace siempre sin pagar. */
   pagado?: boolean
   terminal: { machin: string; maquin: number; sucursal: string } // la máquina que la registra (config.DBF: CFG_MAQUIN)
   renglones: RenglonNv[]
 }
+
+/** Los tipos de venta que comparten el grabado de REGISTRAR_VENTAS sin tocar caja, stock ni AFIP. */
+const TIPO = {
+  NV: { tipdoc: 'NV', contador: 'N_NOTAVTA', accion: 'nota de venta', nacePagada: true },
+  PR: { tipdoc: 'PR', contador: 'N_PRESUP', accion: 'presupuesto', nacePagada: false },
+} as const
 
 // Redondeo a centavos sin el error binario de los .xx5 (0.285 * 100 = 28.499999...).
 const r2 = (n: number) => Math.round(Number(n.toFixed(10)) * 100) / 100
@@ -61,18 +70,19 @@ export function impuestos(renglones: RenglonNv[], bonificacion = 0) {
   return { total: r2(tasas.reduce((s, t) => s + t.neto + t.iva, 0)), tasas }
 }
 
-export function planNotaDeVenta(e: EntradaNv): Plan {
+export function planVenta(e: EntradaNv, tipo: keyof typeof TIPO): Plan {
   if (!e.renglones.length) throw new Error('La nota de venta no tiene renglones')
   for (const r of e.renglones) {
     if (!r.articulo && !r.texto) throw new Error('Cada renglón lleva un artículo o un texto')
     if (!(r.cantidad > 0)) throw new Error('Cantidad inválida')
   }
+  const t = TIPO[tipo]
   const clave: Valor = { contador: 'clave', formato: CLAVE_DOC }
   const { total, tasas } = impuestos(e.renglones, e.bonificacion)
   const [t1, t2] = tasas
   const pasos: Paso[] = [
     { tipo: 'contador', nombre: 'clave', tabla: 'codemstr', campo: 'DOC_CLAV' },
-    { tipo: 'contador', nombre: 'numero', tabla: 'numeros', campo: 'N_NOTAVTA' },
+    { tipo: 'contador', nombre: 'numero', tabla: 'numeros', campo: t.contador },
   ]
   e.renglones.forEach((r, i) => {
     pasos.push({
@@ -97,7 +107,7 @@ export function planNotaDeVenta(e: EntradaNv): Plan {
       DOC_CLIPRO: 'C',
       DOC_CUENTA: e.cuenta,
       DOC_FECEMI: { fecha: e.fecha },
-      DOC_TIPDOC: 'NV',
+      DOC_TIPDOC: t.tipdoc,
       DOC_NRODOC: { contador: 'numero', formato: numeroNv(e.puntoDeVenta) },
       DOC_TOTAL_: total,
       DOC_NETO_1: t1?.neto ?? 0,
@@ -112,7 +122,7 @@ export function planNotaDeVenta(e: EntradaNv): Plan {
       DOC_MACHIN: e.terminal.machin,
       DOC_USUARI: e.usuario,
       DOC_PORBON: e.bonificacion ?? 0,
-      DOC_PAGADO: e.pagado ?? true,
+      DOC_PAGADO: t.nacePagada ? (e.pagado ?? true) : false,
       DOC_MAQUIN: e.terminal.maquin,
       DOC_VENDE: '0',
       DOC_F_CAJA: { fecha: e.fecha },
@@ -121,5 +131,11 @@ export function planNotaDeVenta(e: EntradaNv): Plan {
       DOC_SUCURS: e.terminal.sucursal,
     },
   })
-  return { accion: 'nota de venta', pasos }
+  return { accion: t.accion, pasos }
 }
+
+/** Nota de venta (NV): nace pagada, número en numeros.N_NOTAVTA. */
+export const planNotaDeVenta = (e: EntradaNv): Plan => planVenta(e, 'NV')
+
+/** Presupuesto (PR): nace sin pagar, número en numeros.N_PRESUP. */
+export const planPresupuesto = (e: EntradaNv): Plan => planVenta(e, 'PR')

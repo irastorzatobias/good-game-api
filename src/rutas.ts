@@ -8,7 +8,7 @@ import { escribir, marcarLeidos, orden, ordenes, responder, solicitar } from './
 import { notaDeVenta } from './dominio/ventas.ts'
 import { VERSION } from './version.ts'
 import { buscarClientes, loginAdmin, quitarCuenta, fijarCuenta } from './dominio/admin.ts'
-import { notaDeVentaEnSistema } from './dominio/escritura.ts'
+import { notaDeVentaEnSistema, presupuestoEnSistema } from './dominio/escritura.ts'
 
 const r = (metodo: string, patron: RegExp, manejar: Ruta['manejar'], acceso: Ruta['acceso'] = 'cliente'): Ruta => ({ metodo, patron, manejar, acceso })
 
@@ -57,4 +57,5 @@ export const rutas = (d: Deps): Ruta[] => [
   // ---- Escritura en el sistema (solo si config.json tiene "escritura")
   // body: { cuenta, renglones: [{ articulo, cantidad } | { texto }], observacion? }
   r('POST', /^\/admin\/sistema\/notas-venta$/, ({ admin, body }) => notaDeVentaEnSistema(d, admin, body), 'admin'),
+  r('POST', /^\/admin\/sistema\/presupuestos$/, ({ admin, body }) => presupuestoEnSistema(d, admin, body), 'admin'),
 ]

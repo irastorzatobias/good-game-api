@@ -6,7 +6,7 @@
 // agregar (lo mismo que hace sistema.exe al corregir un comprobante) y devuelve el error.
 // Un contador ya avanzado no se devuelve: queda un número salteado, nunca uno repetido.
 
-import { esContador, esFecha, type Formato, type Plan, type Valor } from './plan.ts'
+import { esContador, esFecha, esSuma, type Formato, type Plan, type Suma, type Valor } from './plan.ts'
 
 /** Literal de texto de FoxPro: elige un delimitador que no aparezca en el texto. */
 export function texto(s: string): string {
@@ -46,6 +46,23 @@ const tablaValida = (t: string) => {
   if (!/^[a-z_][a-z0-9_]*$/i.test(t)) throw new Error(`Tabla inválida: ${t}`)
   return t
 }
+const campoValido = (c: string) => {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(c)) throw new Error(`Campo inválido: ${c}`)
+  return c
+}
+
+/**
+ * Controla que cada texto entre en su campo (FoxPro lo recortaría sin avisar): el largo sale de la tabla misma, así que
+ * las acciones no repiten la estructura del sistema.
+ */
+const controlLargos = (alias: string, tabla: string, fila: Record<string, Valor | Suma>) =>
+  Object.entries(fila).flatMap(([c, v]) =>
+    typeof v === 'string'
+      ? [`  IF EMPTY(gg_err) AND LEN(${texto(v)}) > FSIZE(${texto(c)}, ${texto(alias)})`, `    gg_err = ${texto(`${tabla}.${c}: el texto es más largo que el campo`)}`, '  ENDIF']
+      : [])
+
+/** Valor de un REPLACE: una suma se aplica sobre lo que tiene el registro en ese momento. */
+const asignacion = (campo: string, v: Valor | Suma) => (esSuma(v) ? `${campo} WITH ${campo} + ${numero(v.suma)}` : `${campo} WITH ${valor(v)}`)
 
 /**
  * El script para EXECSCRIPT. Devuelve (RETURN) {"ok":true,"contadores":{...}} o {"ok":false,"error":"..."}.
@@ -56,7 +73,7 @@ const tablaValida = (t: string) => {
  */
 export function scriptVfp(plan: Plan): string {
   const altas = plan.pasos.filter((p) => p.tipo === 'alta').length
-  const contadores = plan.pasos.flatMap((p) => (p.tipo === 'contador' ? [p.nombre] : []))
+  const contadores = plan.pasos.flatMap((p) => (p.tipo === 'contador' || p.tipo === 'siguiente' ? [p.nombre] : []))
   const l: string[] = [
     `* good-game-api: ${plan.accion.replace(/[\r\n]/g, ' ')}`,
     'LOCAL lcRes, lnI, lnAltas',
@@ -74,6 +91,10 @@ export function scriptVfp(plan: Plan): string {
     'ON ERROR gg_err = IIF(EMPTY(gg_err), MESSAGE(), gg_err)',
   ]
   const abiertas = new Set<string>()
+  // Cambios a restaurar si algo falla (en orden inverso) y las variables que usan.
+  const deshacer: string[] = []
+  const locales: string[] = []
+  const iniciales: string[] = []
   plan.pasos.forEach((p, i) => {
     if (p.tipo === 'contador') {
       const alias = `gg_k${i}`
@@ -93,13 +114,84 @@ export function scriptVfp(plan: Plan): string {
         'ENDIF',
       )
       abiertas.add(alias)
+    } else if (p.tipo === 'siguiente') {
+      const alias = `gg_s${i}`
+      const v = variable(p.nombre)
+      l.push(
+        `* siguiente ${p.nombre}: ${p.tabla}.${p.campo} (último por ${p.tag})`,
+        'IF EMPTY(gg_err)',
+        `  USE ${tablaValida(p.tabla)} IN 0 SHARED AGAIN ALIAS ${alias} ORDER TAG ${campoValido(p.tag)}`,
+        ...(p.prefijo
+          ? [
+            // Como sistema.exe: se busca el primero del prefijo siguiente y se retrocede uno.
+            `  SELECT ${alias}`,
+            '  SET NEAR ON',
+            `  SEEK CHR(ASC(${texto(p.prefijo)}) + 1)`,
+            '  SET NEAR OFF',
+            `  IF EOF('${alias}')`,
+            '    GO BOTTOM',
+            '  ELSE',
+            '    SKIP -1',
+            '  ENDIF',
+            `  ${v} = 1 + IIF(!BOF() AND !EOF() AND LEFT(${campoValido(p.campo)}, ${p.prefijo.length}) == ${texto(p.prefijo)}, VAL(SUBSTR(${campoValido(p.campo)}, ${p.prefijo.length + 1})), 0)`,
+          ]
+          : [`  GO BOTTOM IN ${alias}`, `  ${v} = 1 + IIF(EOF('${alias}'), 0, VAL(TRANSFORM(${alias}.${campoValido(p.campo)})))`]),
+        'ENDIF',
+      )
+      abiertas.add(alias)
+    } else if (p.tipo === 'cambio') {
+      // Se ubica el registro (uno solo, vigente), se guardan sus valores y se cambia; si después algo falla, se restauran.
+      const t = tablaValida(p.tabla)
+      const alias = `gg_c${i}`
+      const campos = Object.keys(p.campos).map(campoValido)
+      const donde = Object.entries(p.donde)
+      if (!donde.length || !campos.length) throw new Error(`Cambio en ${t} sin registro o sin campos`)
+      const claves = donde.map(([c], n) => `lcK${i}_${n}`)
+      l.push(
+        `* cambio en ${t}`,
+        'IF EMPTY(gg_err)',
+        `  USE ${t} IN 0 SHARED AGAIN ALIAS ${alias}`,
+        ...controlLargos(alias, t, p.campos),
+        ...donde.map(([c, v], n) =>
+          typeof v === 'number' ? `  ${claves[n]} = ${numero(v)}` : `  ${claves[n]} = PADR(${texto(v)}, LEN(${alias}.${campoValido(c)}))`),
+        `  SELECT ${alias}`,
+        `  LOCATE FOR ${donde.map(([c], n) => `${c} == m.${claves[n]}`).join(' AND ')} AND !DELETED()`,
+        '  IF !FOUND()',
+        `    gg_err = ${texto(`No se encontró el registro a cambiar en ${t}`)}`,
+        '  ELSE',
+        `    lnRec${i} = RECNO()`,
+        '    CONTINUE',
+        '    IF FOUND()',
+        `      gg_err = ${texto(`Hay más de un registro que coincide en ${t}`)}`,
+        '    ELSE',
+        `      GO lnRec${i}`,
+        `      IF !RLOCK('${alias}')`,
+        `        gg_err = ${texto(`No se pudo bloquear ${t}: otra terminal lo tiene tomado`)}`,
+        '      ELSE',
+        `        SCATTER FIELDS ${campos.join(', ')} TO laV${i}`,
+        `        REPLACE ${campos.map((c) => asignacion(c, p.campos[c])).join(', ')} IN ${alias}`,
+        `        llHecho${i} = EMPTY(gg_err)`,
+        '      ENDIF',
+        '    ENDIF',
+        '  ENDIF',
+        'ENDIF',
+      )
+      deshacer.unshift(`IF llHecho${i}`, `  SELECT ${alias}`, `  GO lnRec${i}`, `  GATHER FROM laV${i} FIELDS ${campos.join(', ')}`, 'ENDIF')
+      locales.push(`lnRec${i}`, `llHecho${i}`, `laV${i}[1]`, ...claves)
+      iniciales.push(`llHecho${i} = .F.`)
+      abiertas.add(alias)
     } else {
       const t = tablaValida(p.tabla)
-      const campos = Object.keys(p.fila)
-      for (const c of campos) if (!/^[a-z_][a-z0-9_]*$/i.test(c)) throw new Error(`Campo inválido: ${c}`)
+      const campos = Object.keys(p.fila).map(campoValido)
       l.push(
         'IF EMPTY(gg_err)',
-        `  INSERT INTO ${t} (${campos.join(', ')}) VALUES (${campos.map((c) => valor(p.fila[c])).join(', ')})`,
+        `  IF !USED(${texto(t)})`,
+        `    USE ${t} IN 0 SHARED`,
+        '  ENDIF',
+        ...controlLargos(t, t, p.fila),
+        '  IF EMPTY(gg_err)',
+        `    INSERT INTO ${t} (${campos.join(', ')}) VALUES (${campos.map((c) => valor(p.fila[c])).join(', ')})`,
+        '  ENDIF',
         // Solo se anota si entró: con error, RECNO() sería el registro de otro.
         '  IF EMPTY(gg_err)',
         '    lnAltas = lnAltas + 1',
@@ -111,6 +203,9 @@ export function scriptVfp(plan: Plan): string {
       abiertas.add(t)
     }
   })
+  // Las variables de los cambios se declaran al principio, antes de usarlas.
+  if (locales.length) l.splice(2, 0, `LOCAL ${locales.join(', ')}`)
+  l.splice(l.indexOf("gg_err = ''") + 1, 0, ...iniciales)
   const json = contadores.map((c) => `'"${c}":' + TRANSFORM(${variable(c)})`).join(" + ',' + ")
   l.push(
     'IF EMPTY(gg_err)',
@@ -121,6 +216,7 @@ export function scriptVfp(plan: Plan): string {
     '    GO laAltas[lnI, 2] IN (laAltas[lnI, 1])',
     '    DELETE IN (laAltas[lnI, 1])',
     '  ENDFOR',
+    ...deshacer.map((x) => '  ' + x),
     'ENDIF',
     'UNLOCK ALL',
     ...[...abiertas].map((a) => `USE IN SELECT(${texto(a)})`),

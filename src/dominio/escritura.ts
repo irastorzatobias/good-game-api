@@ -3,7 +3,7 @@
 // Solo escribe si config.json dice en qué carpeta ("escritura"); la API de producción no la tiene. Los precios salen
 // del sistema igual que en la app (lista del cliente × dólar del día), nunca del pedido.
 
-import { planNotaDeVenta, type EntradaNv, type RenglonNv } from '../acciones/notaDeVenta.ts'
+import { planNotaDeVenta, planPresupuesto, type EntradaNv, type RenglonNv } from '../acciones/notaDeVenta.ts'
 import type { Escritor } from '../escritor/escritor.ts'
 import { CLAVE_DOC, formatear } from '../escritor/plan.ts'
 import { hoy } from '../fechas.ts'
@@ -57,8 +57,19 @@ export function entradaNotaDeVenta(sistema: Consultas, terminal: Terminal, p: Pe
 
 /** Escribe la NV en el sistema y devuelve cómo quedó registrada. */
 export async function escribirNotaDeVenta(e: Escritura, entrada: EntradaNv) {
-  const plan = planNotaDeVenta(entrada)
-  const { contadores } = await e.escritor.ejecutar(plan)
+  const { contadores } = await e.escritor.ejecutar(planNotaDeVenta(entrada))
+  return {
+    clave: formatear(contadores.clave, CLAVE_DOC),
+    numero: contadores.numero,
+    comprobante: `X${entrada.puntoDeVenta}-${String(contadores.numero).padStart(8, '0')}`,
+    cuenta: entrada.cuenta,
+    renglones: entrada.renglones.length,
+  }
+}
+
+/** Escribe el presupuesto en el sistema y devuelve cómo quedó registrado (mismo número visible que la NV). */
+export async function escribirPresupuesto(e: Escritura, entrada: EntradaNv) {
+  const { contadores } = await e.escritor.ejecutar(planPresupuesto(entrada))
   return {
     clave: formatear(contadores.clave, CLAVE_DOC),
     numero: contadores.numero,
@@ -78,4 +89,16 @@ export function notaDeVentaEnSistema(d: Deps, admin: string, body: Record<string
     renglones: Array.isArray(body.renglones) ? (body.renglones as PedidoNv['renglones']) : [],
   }
   return escribirNotaDeVenta(d.escritura, entradaNotaDeVenta(d.sistema, d.escritura.terminal, pedido))
+}
+
+/** POST /admin/sistema/presupuestos — mismo body que la NV: precios del sistema, sin tocar caja ni stock. */
+export function presupuestoEnSistema(d: Deps, admin: string, body: Record<string, unknown>) {
+  if (!d.escritura) throw new HttpError(503, 'Esta instalación no escribe en el sistema (falta "escritura" en config.json)')
+  const pedido: PedidoNv = {
+    cuenta: String(body.cuenta ?? ''),
+    usuario: 'API',
+    observacion: String(body.observacion ?? `Presupuesto desde la API (${admin})`).slice(0, 60),
+    renglones: Array.isArray(body.renglones) ? (body.renglones as PedidoNv['renglones']) : [],
+  }
+  return escribirPresupuesto(d.escritura, entradaNotaDeVenta(d.sistema, d.escritura.terminal, pedido))
 }

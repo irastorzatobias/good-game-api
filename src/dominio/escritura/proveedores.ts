@@ -50,13 +50,15 @@ export function leerPago(c: Contexto, p: Record<string, unknown>, usados: Set<st
   }
 }
 
-/** La ficha del body: solo los campos que vienen (en una modificación, lo que no viene no cambia). */
+/** La ficha del body: solo los campos que vienen (en una modificación, lo que no viene no cambia y "" lo borra). */
 function fichaProveedor(c: Contexto, body: Record<string, unknown>): FichaProveedor {
   const f: FichaProveedor = {}
   for (const k of ['nombre', 'fantasia', 'direccion', 'barrio', 'telefono', 'email', 'cuit', 'ingresosBrutos'] as const) {
-    const v = texto(body, k, true)
+    // Vacío ("") borra el campo; ausente lo deja como está.
+    const v = body[k] === '' ? '' : texto(body, k, true)
     if (v !== undefined) f[k] = v
   }
+  if (f.nombre === '') throw new HttpError(400, 'El nombre no puede quedar vacío')
   const tipoIva = numero(body, 'tipoIva', true)
   if (tipoIva !== undefined) f.tipoIva = tipoIva
   const ib = texto(body, 'condicionIb', true)

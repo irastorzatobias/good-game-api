@@ -3,8 +3,52 @@
 import { estadosPermitidos, planCambioOrden, planIngresoOrden, planMaterialesOrden, type CambioOrden, type Material } from '../../acciones/ordenReparacion.ts'
 import { ahora } from '../../fechas.ts'
 import { HttpError } from '../../http.ts'
+import { plano } from '../../sistema/consultas.ts'
 import type { Deps } from '../deps.ts'
 import { contexto, ejecutar, fecha, hora, lista, numero, objeto, texto } from './comun.ts'
+
+/** Estados de una orden en ord_repa, con su nombre. */
+export const ESTADOS_ORDEN: Record<string, string> = { DD: 'En depósito', XX: 'En reparación', RR: 'Reparada', EE: 'Entregada', AA: 'Anulada' }
+const ABIERTAS = ['DD', 'XX', 'RR']
+const MAX_ORDENES = 60
+
+/**
+ * GET /admin/sistema/ordenes?q=&estado= — para elegir una orden sin saber el número: las más nuevas primero.
+ * `estado`: abiertas (por defecto: en depósito, en reparación o reparadas), todas, o un código (DD, XX, RR, EE, AA).
+ * `q`: el número, o palabras del cliente, el equipo, la serie o la falla.
+ */
+export function buscarOrdenes(d: Deps, admin: string, q: string, estado: string) {
+  const c = contexto(d, admin)
+  if (estado !== 'abiertas' && estado !== 'todas' && !ESTADOS_ORDEN[estado]) throw new HttpError(400, `Estado desconocido: ${estado}`)
+  const filas = c.leer.ordenes(estado === 'todas' ? undefined : estado === 'abiertas' ? ABIERTAS : [estado])
+    .sort((a, b) => Number(b.OR_NUMERO_) - Number(a.OR_NUMERO_))
+  const texto = q.trim()
+  // Un número busca esa orden (y las que empiezan así). Con texto se mira el cliente y el equipo de las 5.000 más nuevas:
+  // con todo el historial (46.000) cada búsqueda sería lenta.
+  const porNumero = /^\d+$/.test(texto)
+  const candidatas = porNumero ? filas.filter((o) => String(o.OR_NUMERO_).trim().startsWith(texto)) : texto ? filas.slice(0, 5000) : filas
+  const nombres = c.leer.nombresDeClientes(new Set(candidatas.map((o) => String(o.OR_CLIENTE))))
+  const equipos = c.leer.equiposPorNumero(new Set(candidatas.map((o) => String(o.OR_EQUIPO_).trim())))
+  const modelos = new Map(c.leer.modelos().map((m) => [m.codigo, m.nombre]))
+  const tecnicos = new Map(c.leer.tecnicos().map((t) => [Number(t.TEC_CODIGO), String(t.TEC_NOMBRE)]))
+  const palabras = porNumero ? [] : plano(texto).split(/\s+/).filter(Boolean)
+  const r = []
+  for (const o of candidatas) {
+    const eq = equipos.get(String(o.OR_EQUIPO_).trim())
+    const fila = {
+      numero: String(o.OR_NUMERO_).trim(), fecha: o.OR_FEC_ING, prometida: o.OR_FEC_PRO, estado: String(o.OR_ESTADO_), cliente: String(o.OR_CLIENTE),
+      nombre: nombres.get(String(o.OR_CLIENTE)) ?? '', equipo: modelos.get(String(eq?.EQ_PRODUCT ?? '').trim()) ?? '', serie: String(eq?.EQ_SERIE__ ?? ''),
+      falla: String(o.OR_FALLA__), tecnico: tecnicos.get(Number(o.OR_TECNICO)) ?? '', presupuesto: o.OR_PRE_TOT,
+    }
+    if (palabras.length) {
+      const t = plano(`${fila.nombre} ${fila.equipo} ${fila.serie} ${fila.falla}`)
+      if (!palabras.every((p) => t.includes(p))) continue
+    }
+    r.push(fila)
+    if (r.length >= MAX_ORDENES) break
+  }
+  return r
+}
 
 /** GET /admin/sistema/clientes/:codigo/equipos — los equipos del cliente, para ingresar una orden sobre uno. */
 export function equiposCliente(d: Deps, admin: string, codigo: string) {

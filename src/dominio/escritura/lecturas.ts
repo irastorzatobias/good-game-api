@@ -160,6 +160,18 @@ export class Lecturas {
   orden(numero: string) {
     return this.una('ord_repa', (f) => f('OR_NUMERO_') === numero.trim())
   }
+  /** Órdenes en esos estados (OR_ESTADO_), o todas sin estados. */
+  ordenes(estados?: string[]) {
+    return this.todas('ord_repa', estados ? (f) => estados.includes(f('OR_ESTADO_')) : undefined)
+  }
+  /** Nombre de cada cliente pedido (CLI_CODIGO → CLI_NOMBRE), en una sola pasada por la tabla. */
+  nombresDeClientes(codigos: Set<string>) {
+    return new Map(this.todas('clientes', (f) => codigos.has(f('CLI_CODIGO'))).map((c) => [String(c.CLI_CODIGO), String(c.CLI_NOMBRE)]))
+  }
+  /** Equipos pedidos por número, en una sola pasada. */
+  equiposPorNumero(numeros: Set<string>) {
+    return new Map(this.todas('equipos', (f) => numeros.has(f('EQ_NUMERO_'))).map((e) => [String(e.EQ_NUMERO_).trim(), e]))
+  }
   ultimaCotizacion() {
     let ultima: Fila | undefined
     for (const f of this.s.tabla('dolar_cotiz').filas())

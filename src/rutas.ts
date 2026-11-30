@@ -8,17 +8,17 @@ import { escribir, marcarLeidos, orden, ordenes, responder, solicitar } from './
 import { notaDeVenta } from './dominio/ventas.ts'
 import { VERSION } from './version.ts'
 import { buscarClientes, loginAdmin, quitarCuenta, fijarCuenta } from './dominio/admin.ts'
-import { notaDeVentaEnSistema, presupuestoEnSistema } from './dominio/escritura/ventas.ts'
+import { notaDeVentaEnSistema, presupuestoEnSistema, previaVenta } from './dominio/escritura/ventas.ts'
 import { ajusteStockEnSistema, cotizacionEnSistema } from './dominio/escritura/stock.ts'
 import { altaRubroEnSistema, altaSubrubroEnSistema, cambioRubroEnSistema, cambioSubrubroEnSistema } from './dominio/escritura/rubros.ts'
 import { ajustesStockRecientes, anularAjusteStockEnSistema, anularNotaDeVentaEnSistema, notasDeVentaAnulables } from './dominio/escritura/anulaciones.ts'
-import { altaClienteEnSistema, cambioClienteEnSistema } from './dominio/escritura/clientes.ts'
-import { equiposCliente, ingresoOrdenEnSistema, materialesOrdenEnSistema, pasoOrdenEnSistema } from './dominio/escritura/servicio.ts'
+import { altaClienteEnSistema, cambioClienteEnSistema, clienteDelSistema } from './dominio/escritura/clientes.ts'
+import { buscarOrdenes, equiposCliente, ingresoOrdenEnSistema, materialesOrdenEnSistema, pasoOrdenEnSistema } from './dominio/escritura/servicio.ts'
 import { pendientesCliente, reciboEnSistema } from './dominio/escritura/cobranza.ts'
 import {
   altaProveedorEnSistema, cambioProveedorEnSistema, chequesEnCartera, pagoProveedorEnSistema, pendientesProveedor, proveedorDelSistema, proveedoresDelSistema,
 } from './dominio/escritura/proveedores.ts'
-import { actualizarPreciosEnSistema, altaArticuloEnSistema, articuloDelSistema, cambioArticuloEnSistema } from './dominio/escritura/articulos.ts'
+import { actualizarPreciosEnSistema, altaArticuloEnSistema, articuloDelSistema, cambioArticuloEnSistema, catalogoDelSistema } from './dominio/escritura/articulos.ts'
 import { cuponesEnCartera, depositoEnSistema } from './dominio/escritura/bancos.ts'
 import { compraEnSistema } from './dominio/escritura/compras.ts'
 import { saldoAnteriorEnSistema } from './dominio/escritura/saldos.ts'
@@ -67,6 +67,9 @@ export const rutas = (d: Deps): Ruta[] => [
   // body: { clave } — da de alta la cuenta o cambia la clave
   r('POST', /^\/admin\/clientes\/([^/]+)\/clave$/, ({ body, params: [c] }) => fijarCuenta(d, c, body), 'admin'),
   r('DELETE', /^\/admin\/clientes\/([^/]+)\/clave$/, ({ params: [c] }) => quitarCuenta(d, c), 'admin'),
+  // Un comprobante del cliente (lo recién grabado desde el panel, para bajarlo en PDF), como lo ve el cliente en la app
+  r('GET', /^\/admin\/clientes\/([^/]+)\/documentos\/([^/]+)$/, ({ params: [c, clave] }) => ({ documento: documento(d, c, clave), cliente: perfil(d, c) }), 'admin'),
+  r('GET', /^\/admin\/clientes\/([^/]+)\/documentos\/([^/]+)\/pdf$/, ({ params: [c, clave] }) => pdfDocumento(d, c, clave), 'admin'),
 
   // ---- Escritura en el sistema (solo si config.json tiene "escritura"). El body de cada una, en dominio/escritura/.
   // Lo que el panel necesita para armar los pedidos (lee la carpeta en la que escribe)
@@ -83,6 +86,7 @@ export const rutas = (d: Deps): Ruta[] => [
   r('GET', /^\/admin\/sistema\/cupones-en-cartera$/, ({ admin }) => cuponesEnCartera(d, admin), 'admin'),
   // Ventas
   r('POST', /^\/admin\/sistema\/notas-venta$/, ({ admin, body }) => notaDeVentaEnSistema(d, admin, body), 'admin'),
+  r('POST', /^\/admin\/sistema\/notas-venta\/previa$/, ({ body }) => previaVenta(d, body), 'admin'),
   r('GET', /^\/admin\/sistema\/notas-venta\/anulables$/, ({ admin }) => notasDeVentaAnulables(d, admin), 'admin'),
   r('POST', /^\/admin\/sistema\/notas-venta\/([A-Z0-9]+)\/anulacion$/, ({ admin, params: [n] }) => anularNotaDeVentaEnSistema(d, admin, n), 'admin'),
   r('POST', /^\/admin\/sistema\/presupuestos$/, ({ admin, body }) => presupuestoEnSistema(d, admin, body), 'admin'),
@@ -97,6 +101,7 @@ export const rutas = (d: Deps): Ruta[] => [
   r('POST', /^\/admin\/sistema\/compras$/, ({ admin, body }) => compraEnSistema(d, admin, body), 'admin'),
 
   // Artículos y precios
+  r('GET', /^\/admin\/sistema\/catalogo$/, ({ admin, query }) => catalogoDelSistema(d, admin, query), 'admin'),
   r('GET', /^\/admin\/sistema\/articulos\/([^/]+)$/, ({ admin, params: [a] }) => articuloDelSistema(d, admin, a), 'admin'),
   r('POST', /^\/admin\/sistema\/articulos$/, ({ admin, body }) => altaArticuloEnSistema(d, admin, body), 'admin'),
   r('PATCH', /^\/admin\/sistema\/articulos\/([^/]+)$/, ({ admin, body, params: [a] }) => cambioArticuloEnSistema(d, admin, a, body), 'admin'),
@@ -112,8 +117,11 @@ export const rutas = (d: Deps): Ruta[] => [
   r('POST', /^\/admin\/sistema\/cotizaciones$/, ({ admin, body }) => cotizacionEnSistema(d, admin, body), 'admin'),
   // Clientes
   r('POST', /^\/admin\/sistema\/clientes$/, ({ admin, body }) => altaClienteEnSistema(d, admin, body), 'admin'),
+  r('GET', /^\/admin\/sistema\/clientes\/([^/]+)$/, ({ admin, params: [c] }) => clienteDelSistema(d, admin, c), 'admin'),
   r('PATCH', /^\/admin\/sistema\/clientes\/([^/]+)$/, ({ admin, body, params: [c] }) => cambioClienteEnSistema(d, admin, c, body), 'admin'),
   // Servicio técnico
+  // ?q=&estado=abiertas|todas|DD|XX|RR|EE|AA
+  r('GET', /^\/admin\/sistema\/ordenes$/, ({ admin, query }) => buscarOrdenes(d, admin, query.get('q') ?? '', query.get('estado') ?? 'abiertas'), 'admin'),
   r('POST', /^\/admin\/sistema\/ordenes$/, ({ admin, body }) => ingresoOrdenEnSistema(d, admin, body), 'admin'),
   r('POST', /^\/admin\/sistema\/ordenes\/(\d+)\/pasos$/, ({ admin, body, params: [n] }) => pasoOrdenEnSistema(d, admin, n, body), 'admin'),
   r('POST', /^\/admin\/sistema\/ordenes\/(\d+)\/materiales$/, ({ admin, body, params: [n] }) => materialesOrdenEnSistema(d, admin, n, body), 'admin'),

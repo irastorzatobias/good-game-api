@@ -130,12 +130,23 @@ export class Consultas {
     return this.s.derivado('docum', `desde:${d}:${tipos.join(',')}`, (t) => [...t.filas((c) =>
       c('DOC_FECEMI') >= d && c('DOC_CLIPRO') === 'C' && c('DOC_ANULED') !== 'T' && tipos.includes(c('DOC_TIPDOC')))])
   }
-  /** Renglones (doccuer) de varios comprobantes, con la descripción del artículo. */
+  /**
+   * Renglones (doccuer) de varios comprobantes, con la descripción del artículo. Un renglón de texto libre (TEXTO_)
+   * lleva la suya en doctexto, por número de renglón.
+   */
   renglones(claves: string[]) {
     const porClave = new Map<string, Fila[]>()
     for (const k of new Set(claves)) {
       const rs = this.filasPor('doccuer', 'DCC_CLAVE_', k)
-      if (rs.length) porClave.set(k, rs.map((r) => ({ ...r, AR_DESC: this.articuloDe(r.DCC_ARTICU as string)?.AR_DESC ?? '' })))
+      if (!rs.length) continue
+      // Los comprobantes viejos lo escriben con la sucursal adelante ("1TEXTO_").
+      const esTexto = (r: Fila) => String(r.DCC_ARTICU).endsWith('TEXTO_')
+      const textos = rs.some(esTexto)
+        ? new Map(this.filasPor('doctexto', 'DT_CLAVE__', k).map((t) => [Number(t.DT_RENGLON), String(t.DT_DESCRIP)]))
+        : undefined
+      porClave.set(k, rs.map((r, i) => ({
+        ...r, AR_DESC: esTexto(r) ? (textos?.get(i + 1) ?? '') : (this.articuloDe(r.DCC_ARTICU as string)?.AR_DESC ?? ''),
+      })))
     }
     return porClave
   }

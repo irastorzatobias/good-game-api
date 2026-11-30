@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { Tabla } from '../dbf/tabla.ts'
 
 /** Las tablas que la API lee siempre (tienen que estar para que la carpeta sea la del sistema). Las demás se leen igual. */
-export const TABLAS = ['clientes', 'articulo', 'docum', 'doccuer', 'tipodocu', 'rubros', 'dolar_cotiz',
+export const TABLAS = ['clientes', 'articulo', 'docum', 'doccuer', 'doctexto', 'tipodocu', 'rubros', 'dolar_cotiz',
   'ord_repa', 'equipos', 'producto', 'tecnicos', 'ord_status', 'ord_fact', 'or_mater'] as const
 export type NombreTabla = (typeof TABLAS)[number]
 

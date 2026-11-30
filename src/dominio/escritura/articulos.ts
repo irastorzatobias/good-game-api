@@ -4,7 +4,7 @@
 import { MARGENES, planActualizarPrecios, planAltaArticulo, planCambioArticulo, precios, type Costos, type FichaArticulo } from '../../acciones/articulo.ts'
 import type { Fila } from '../../dbf/tabla.ts'
 import { HttpError } from '../../http.ts'
-import { aLaVenta } from '../../sistema/consultas.ts'
+import { aLaVenta, plano } from '../../sistema/consultas.ts'
 import type { Deps } from '../deps.ts'
 import { contexto, ejecutar, numero, texto, type Contexto } from './comun.ts'
 import { cuentaProveedor } from './lecturas.ts'
@@ -68,6 +68,37 @@ function leerCostos(b: Record<string, unknown>, actual?: Costos): Costos | undef
   if (iva !== undefined && !IVAS.includes(iva)) throw new HttpError(400, `IVA inválido: ${iva} (${IVAS.join(', ')})`)
   const base = actual ?? { costo: 0, margenes: MARGENES, iva: 21 }
   return { costo: costo ?? base.costo, iva: iva ?? base.iva, margenes: (m as Costos['margenes']) ?? base.margenes }
+}
+
+/** De a cuántos devuelve el listado. */
+const PAGINA = 100
+
+/**
+ * GET /admin/sistema/catalogo?q=&rubro=&subrubro=&estado=&desde= — el listado de artículos de la sucursal, como la grilla
+ * de sistema.exe: por descripción, de a PAGINA. `q`: todas las palabras en código, descripción o código interno;
+ * `estado`: activos (por defecto) o todos. El precio es la lista 1 con IVA, en dólares.
+ */
+export function catalogoDelSistema(d: Deps, admin: string, query: URLSearchParams) {
+  const c = contexto(d, admin)
+  const palabras = plano(query.get('q') ?? '').split(/\s+/).filter(Boolean)
+  const filtroNum = (k: string) => (query.get(k) ? Number(query.get(k)) : null)
+  const rubro = filtroNum('rubro')
+  const subrubro = filtroNum('subrubro')
+  const todos = query.get('estado') === 'todos'
+  const r = c.leer.articulosDe(c.e.terminal.sucursal, (a) =>
+    (todos || a.AR_ACTIVO === 'S') &&
+    (rubro === null || num(a.AR_RUBR) === rubro) &&
+    (subrubro === null || num(a.AR_SUBR) === subrubro) &&
+    (!palabras.length || palabras.every((p) => `${a.AR_CODI} ${plano(a.AR_DESC)} ${plano(a.AR_INTERNO)}`.includes(p))))
+  r.sort((a, b) => String(a.AR_DESC).localeCompare(String(b.AR_DESC), 'es'))
+  const desde = Math.max(0, Number(query.get('desde') ?? 0) || 0)
+  return {
+    total: r.length,
+    articulos: r.slice(desde, desde + PAGINA).map((a) => ({
+      codigo: String(a.AR_CODI).trim(), descripcion: String(a.AR_DESC).trim(), rubro: num(a.AR_RUBR), subrubro: num(a.AR_SUBR),
+      stock: a.AR_CANT as number, precio: a.AR_LIS1 as number, activo: a.AR_ACTIVO === 'S',
+    })),
+  }
 }
 
 /** GET /admin/sistema/articulos/:codigo — la ficha completa. */

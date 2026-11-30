@@ -7,13 +7,15 @@ import { HttpError } from '../../http.ts'
 import type { Deps } from '../deps.ts'
 import { contexto, ejecutar, numero, texto, type Contexto } from './comun.ts'
 
-/** La ficha del body: solo los campos que vienen (en una modificación, lo que no viene no cambia). */
+/** La ficha del body: solo los campos que vienen (en una modificación, lo que no viene no cambia y "" lo borra). */
 function ficha(c: Contexto, body: Record<string, unknown>): FichaCliente {
   const f: FichaCliente = {}
   for (const k of ['nombre', 'fantasia', 'direccion', 'barrio', 'documento', 'telefono', 'celular', 'email'] as const) {
-    const v = texto(body, k, true)
+    // Vacío ("") borra el campo; ausente lo deja como está.
+    const v = body[k] === '' ? '' : texto(body, k, true)
     if (v !== undefined) f[k] = v
   }
+  if (f.nombre === '') throw new HttpError(400, 'El nombre no puede quedar vacío')
   const tipoIva = numero(body, 'tipoIva', true)
   if (tipoIva !== undefined) f.tipoIva = tipoIva
   const localidad = numero(body, 'localidad', true)
@@ -23,6 +25,21 @@ function ficha(c: Contexto, body: Record<string, unknown>): FichaCliente {
     f.localidad = l
   }
   return f
+}
+
+const str = (v: unknown) => String(v ?? '').trim()
+
+/** GET /admin/sistema/clientes/:codigo — la ficha del cliente, para editarla. */
+export function clienteDelSistema(d: Deps, admin: string, codigo: string) {
+  const cl = contexto(d, admin).leer.cliente(codigo)
+  if (!cl) throw new HttpError(404, `No existe el cliente ${JSON.stringify(codigo)}`)
+  return {
+    codigo: cl.CLI_CODIGO, nombre: str(cl.CLI_NOMBRE), fantasia: str(cl.CLI_FANTAS), direccion: str(cl.CLI_DIRECC), barrio: str(cl.CLI_BARRIO),
+    // Los clientes viejos tienen el DNI en CLI_DNI_; se muestra igual y, si se cambia, se graba en CLI_CUIT__.
+    documento: str(cl.CLI_CUIT__) || str(cl.CLI_DNI_), tipoIva: (cl.CLI_TIPIVA as number) || null,
+    telefono: str(cl.CLI_TELEFO), celular: str(cl.CLI_CELULA), email: str(cl.CLI_EMAIL_),
+    localidad: cl.CLI_CODLOC ? { codigo: cl.CLI_CODLOC as number, nombre: str(cl.CLI_LOCALI), postal: str(cl.CLI_CPOST) } : null,
+  }
 }
 
 /**

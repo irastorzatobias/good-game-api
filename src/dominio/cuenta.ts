@@ -65,12 +65,17 @@ export function cuenta(d: Deps, cliente: string, desde?: string) {
 
 const pdfDe = (d: Deps, x: Record<string, unknown>) => d.pdfs?.buscar(String(x.DOC_TIPDOC), String(x.DOC_NRODOC)) ?? null
 
+/** El PDF que guardó el sistema para un comprobante ya leído (tipo y número), o null si no lo guardó. */
+export function archivoPdf(d: Deps, doc: Record<string, unknown>) {
+  const ruta = pdfDe(d, doc)
+  return ruta ? new Archivo(ruta, 'application/pdf', `${doc.DOC_TIPDOC} ${doc.DOC_NRODOC}.pdf`) : null
+}
+
 /** PDF original que emitió el sistema, tal cual. */
 export function pdfDocumento(d: Deps, cliente: string, clave: string) {
-  const doc = documento(d, cliente, clave)
-  const ruta = pdfDe(d, doc)
-  if (!ruta) throw new HttpError(404, 'El sistema no guardó el PDF de este comprobante')
-  return new Archivo(ruta, 'application/pdf', `${doc.DOC_TIPDOC} ${doc.DOC_NRODOC}.pdf`)
+  const pdf = archivoPdf(d, documento(d, cliente, clave))
+  if (!pdf) throw new HttpError(404, 'El sistema no guardó el PDF de este comprobante')
+  return pdf
 }
 
 export function documento(d: Deps, cliente: string, clave: string) {

@@ -12,6 +12,7 @@ import { Archivo, encontrar, HttpError, type Ruta } from '../http.ts'
 import { enDias } from '../fechas.ts'
 import type { Deps } from '../dominio/deps.ts'
 import { filaDelPanel } from '../dominio/admin.ts'
+import { archivoPdf } from '../dominio/cuenta.ts'
 import { numerosDeAcceso, plano } from '../sistema/consultas.ts'
 
 /** Un objeto de la copia: `huella` cambia cuando cambia el contenido, y solo entonces se vuelve a subir. */
@@ -50,7 +51,7 @@ async function pedir(rutas: Ruta[], path: string, cliente = '', query = '') {
   }
 }
 
-async function delCliente(rutas: Ruta[], cliente: string): Promise<Pieza[]> {
+async function delCliente(d: Deps, rutas: Ruta[], cliente: string): Promise<Pieza[]> {
   const carpeta = carpetaCliente(cliente)
   const paquete: Record<string, unknown> = {}
   for (const path of DEL_CLIENTE) {
@@ -61,11 +62,12 @@ async function delCliente(rutas: Ruta[], cliente: string): Promise<Pieza[]> {
   // los clientes por eso (se actualiza cuando cambia algo propio del cliente).
   const puntos = paquete['/puntos'] as Record<string, unknown> | undefined
   const piezas = [json(carpeta, paquete, puntos ? { ...paquete, '/puntos': { ...puntos, ranking: null } } : paquete)]
-  const cuenta = paquete['/cuenta'] as { documentos: { DOC_CLAVE_: string; pdf?: boolean }[] } | undefined
+  // El PDF se busca con el comprobante que ya vino en /cuenta: la ruta /documentos/:clave/pdf vuelve a armar toda la
+  // cuenta para encontrarlo, y por cada PDF eso es cuadrático en los clientes con miles de comprobantes.
+  const cuenta = paquete['/cuenta'] as { documentos: ({ DOC_CLAVE_: string; pdf?: boolean } & Record<string, unknown>)[] } | undefined
   for (const doc of cuenta?.documentos ?? []) {
-    if (!doc.pdf) continue
-    const pdf = await pedir(rutas, `/documentos/${encodeURIComponent(doc.DOC_CLAVE_)}/pdf`, cliente)
-    if (pdf instanceof Archivo) piezas.push(archivo(`${carpeta}/pdf/${encodeURIComponent(doc.DOC_CLAVE_)}`, pdf))
+    const pdf = doc.pdf && archivoPdf(d, doc)
+    if (pdf) piezas.push(archivo(`${carpeta}/pdf/${encodeURIComponent(doc.DOC_CLAVE_)}`, pdf))
   }
   return piezas
 }
@@ -108,7 +110,7 @@ export async function foto(d: Deps, rutas: Ruta[]): Promise<Pieza[]> {
     if (r !== undefined) piezas.push(json('pub' + path, r))
   }
   for (const c of d.sistema.buscarClientes('')) {
-    piezas.push(...(await delCliente(rutas, c.CLI_CODIGO as string)))
+    piezas.push(...(await delCliente(d, rutas, c.CLI_CODIGO as string)))
     await new Promise(setImmediate)
   }
   piezas.push(...accesos(d), panel(d))

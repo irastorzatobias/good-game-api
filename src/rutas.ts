@@ -2,11 +2,18 @@
 import type { Ruta } from './http.ts'
 import type { Deps } from './dominio/deps.ts'
 import { actualizarPerfil, login, perfil } from './dominio/clientes.ts'
-import { cuenta, documento, pdfDocumento } from './dominio/cuenta.ts'
+import { cuenta, documento, documentoDelPanel, pdfDocumento } from './dominio/cuenta.ts'
 import { canjear, puntos } from './dominio/puntos.ts'
 import { escribir, marcarLeidos, orden, ordenes, responder, solicitar } from './dominio/servicio.ts'
 import { notaDeVenta } from './dominio/ventas.ts'
 import { VERSION } from './version.ts'
+import { comprobanteDelSistema, consultarComprobantes } from './dominio/consultas/comprobantes.ts'
+import { cuentaCorriente } from './dominio/consultas/cuentaCorriente.ts'
+import { consultarCaja } from './dominio/consultas/caja.ts'
+import { existenciaValuada, movimientosArticulo } from './dominio/consultas/stock.ts'
+import { consultarOrdenes, ordenDelSistema } from './dominio/consultas/ordenes.ts'
+import { consultarVentas } from './dominio/consultas/ventas.ts'
+import { libroIva } from './dominio/consultas/iva.ts'
 import { buscarClientes, loginAdmin, quitarCuenta, fijarCuenta } from './dominio/admin.ts'
 import { notaDeVentaEnSistema, presupuestoEnSistema, previaVenta } from './dominio/escritura/ventas.ts'
 import { ajusteStockEnSistema, cotizacionEnSistema } from './dominio/escritura/stock.ts'
@@ -68,8 +75,28 @@ export const rutas = (d: Deps): Ruta[] => [
   r('POST', /^\/admin\/clientes\/([^/]+)\/clave$/, ({ body, params: [c] }) => fijarCuenta(d, c, body), 'admin'),
   r('DELETE', /^\/admin\/clientes\/([^/]+)\/clave$/, ({ params: [c] }) => quitarCuenta(d, c), 'admin'),
   // Un comprobante del cliente (lo recién grabado desde el panel, para bajarlo en PDF), como lo ve el cliente en la app
-  r('GET', /^\/admin\/clientes\/([^/]+)\/documentos\/([^/]+)$/, ({ params: [c, clave] }) => ({ documento: documento(d, c, clave), cliente: perfil(d, c) }), 'admin'),
-  r('GET', /^\/admin\/clientes\/([^/]+)\/documentos\/([^/]+)\/pdf$/, ({ params: [c, clave] }) => pdfDocumento(d, c, clave), 'admin'),
+  r('GET', /^\/admin\/clientes\/([^/]+)\/documentos\/([^/]+)$/, ({ params: [c, clave] }) => ({ documento: documentoDelPanel(d, c, clave), cliente: perfil(d, c) }), 'admin'),
+  r('GET', /^\/admin\/clientes\/([^/]+)\/documentos\/([^/]+)\/pdf$/, ({ params: [c, clave] }) => pdfDocumento(d, c, clave, true), 'admin'),
+
+  // ---- Consultas del panel: solo leen el sistema (andan en cualquier instalación, escriba o no)
+  // ?desde=&hasta=&lado=C|P&tipo=FC,FE&q=&anulados=no&inicio=0
+  r('GET', /^\/admin\/consultas\/comprobantes$/, ({ query }) => consultarComprobantes(d, query), 'admin'),
+  r('GET', /^\/admin\/consultas\/comprobantes\/([^/]+)$/, ({ params: [clave] }) => comprobanteDelSistema(d, clave), 'admin'),
+  // ?lado=C|P&cuenta=&desde=
+  r('GET', /^\/admin\/consultas\/cuenta-corriente$/, ({ query }) => cuentaCorriente(d, query), 'admin'),
+  // ?desde=&hasta=&concepto=
+  r('GET', /^\/admin\/consultas\/caja$/, ({ query }) => consultarCaja(d, query), 'admin'),
+  // ?rubro=&q=&todos=si
+  r('GET', /^\/admin\/consultas\/stock$/, ({ query }) => existenciaValuada(d, query), 'admin'),
+  // ?desde=
+  r('GET', /^\/admin\/consultas\/articulos\/([^/]+)\/movimientos$/, ({ params: [a], query }) => movimientosArticulo(d, a, query), 'admin'),
+  // ?desde=&hasta=&estado=&tecnico=&q=&inicio=
+  r('GET', /^\/admin\/consultas\/ordenes$/, ({ query }) => consultarOrdenes(d, query), 'admin'),
+  r('GET', /^\/admin\/consultas\/ordenes\/(\d+)$/, ({ params: [n] }) => ordenDelSistema(d, n), 'admin'),
+  // ?desde=&hasta=&agrupar=dia|mes|usuario|cliente|articulo|rubro&nv=si
+  r('GET', /^\/admin\/consultas\/ventas$/, ({ query }) => consultarVentas(d, query), 'admin'),
+  // ?libro=ventas|compras&periodo=AAAAMM
+  r('GET', /^\/admin\/consultas\/iva$/, ({ query }) => libroIva(d, query), 'admin'),
 
   // ---- Escritura en el sistema (solo si config.json tiene "escritura"). El body de cada una, en dominio/escritura/.
   // Lo que el panel necesita para armar los pedidos (lee la carpeta en la que escribe)

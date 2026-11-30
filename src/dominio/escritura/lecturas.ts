@@ -164,6 +164,14 @@ export class Lecturas {
   ordenes(estados?: string[]) {
     return this.todas('ord_repa', estados ? (f) => estados.includes(f('OR_ESTADO_')) : undefined)
   }
+  /** Órdenes que cumplen un filtro sobre valores crudos (fechas AAAAMMDD). */
+  ordenesDonde(filtro: (c: (campo: string) => string) => boolean) {
+    return this.todas('ord_repa', filtro)
+  }
+  /** Estados de las órdenes (ord_status): DD en depósito, XX en reparación, RR reparada, EE entregada, AA anulada. */
+  estadosOrden() {
+    return this.todas('ord_status')
+  }
   /** Nombre de cada cliente pedido (CLI_CODIGO → CLI_NOMBRE), en una sola pasada por la tabla. */
   nombresDeClientes(codigos: Set<string>) {
     return new Map(this.todas('clientes', (f) => codigos.has(f('CLI_CODIGO'))).map((c) => [String(c.CLI_CODIGO), String(c.CLI_NOMBRE)]))

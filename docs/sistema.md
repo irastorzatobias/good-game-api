@@ -78,6 +78,22 @@ tomado por otra terminal), 503 no se pudo escribir.
 | `GET /admin/sistema/ajustes-stock`, `POST …/ajustes-stock/:numero/anulacion` | Ajustes de los últimos 60 días y su anulación (devuelve el stock) |
 | `POST /admin/sistema/rubros`, `PATCH …/rubros/:n`, `POST …/rubros/:n/subrubros`, `PATCH …/rubros/:n/subrubros/:m` | Alta y cambio de nombre de rubros y subrubros |
 
+### Consultas del panel
+
+Solo leen el sistema (`d.sistema`): andan en cualquier instalación, escriba o no. Código en `src/dominio/consultas/`.
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /admin/consultas/comprobantes` | Comprobantes de clientes o proveedores entre dos fechas (`desde`, `hasta`, `lado`, `tipo`, `q`, `inicio`), de a 100 |
+| `GET /admin/consultas/comprobantes/:clave` | Un comprobante con sus renglones, netos, IVA, CAE y la NV que factura |
+| `GET /admin/consultas/cuenta-corriente` | Saldo a una fecha y movimientos de un cliente o un proveedor (`lado`, `cuenta`, `desde`) |
+| `GET /admin/consultas/caja` | Movimientos de caja entre dos fechas por concepto y medio, con totales por concepto |
+| `GET /admin/consultas/stock` | Existencia valuada (stock × costo) por artículo y por rubro |
+| `GET /admin/consultas/articulos/:codigo/movimientos` | Entradas y salidas de un artículo (facturas, NC de venta y compra, ajustes) con el stock que quedó |
+| `GET /admin/consultas/ordenes`, `…/ordenes/:n` | Órdenes de servicio por fecha de ingreso, estado y técnico; una con su detalle y materiales |
+| `GET /admin/consultas/ventas` | Lo facturado menos NC por día, mes, usuario, cliente, artículo o rubro (`nv=si` suma las NV sin facturar) |
+| `GET /admin/consultas/iva` | Libro IVA ventas o compras de un período (`libro`, `periodo` AAAAMM) |
+
 Todavía no: la orden de pago a proveedores con retención de ganancias (se rechaza), la anulación de recibos y órdenes de
 pago (falta la huella), la conciliación bancaria (falta la huella) y la facturación electrónica (AFIP).
 

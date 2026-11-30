@@ -72,8 +72,8 @@ export function archivoPdf(d: Deps, doc: Record<string, unknown>) {
 }
 
 /** PDF original que emitió el sistema, tal cual. */
-export function pdfDocumento(d: Deps, cliente: string, clave: string) {
-  const pdf = archivoPdf(d, documento(d, cliente, clave))
+export function pdfDocumento(d: Deps, cliente: string, clave: string, panel = false) {
+  const pdf = archivoPdf(d, (panel ? documentoDelPanel : documento)(d, cliente, clave))
   if (!pdf) throw new HttpError(404, 'El sistema no guardó el PDF de este comprobante')
   return pdf
 }
@@ -82,4 +82,14 @@ export function documento(d: Deps, cliente: string, clave: string) {
   const doc = documentos(d, cliente).find((x) => x.DOC_CLAVE_ === clave)
   if (!doc) throw new HttpError(404, 'Comprobante inexistente')
   return doc
+}
+
+/**
+ * Para el panel: cualquier comprobante de la cuenta, también los que el cliente no ve en la app (la NV ya facturada,
+ * los anulados). Las notas de la app (sin clave del sistema) salen de la lista del cliente.
+ */
+export function documentoDelPanel(d: Deps, cliente: string, clave: string): Documento {
+  const x = d.sistema.documentoPorClave(clave)
+  if (!x || x.DOC_CUENTA !== cliente) return documento(d, cliente, clave)
+  return { ...x, items: d.sistema.renglones([clave]).get(clave) ?? [], pdf: !!pdfDe(d, x) }
 }

@@ -24,6 +24,11 @@ export class Consultas {
     this.sucursal = sucursal
   }
 
+  /** Las tablas del sistema, para las lecturas que se arman en otro lado (dominio/escritura/lecturas.ts). */
+  get tablas(): Sistema {
+    return this.s
+  }
+
   /** Ver Sistema.fijo: `f` trabaja sobre una foto del sistema. */
   fijo<T>(f: () => T): T {
     return this.s.fijo(f)
@@ -122,7 +127,7 @@ export class Consultas {
 
   /** Comprobantes de un cliente, sin anulados. */
   documentosDe(cuenta: string) {
-    return this.filasPor('docum', 'DOC_CUENTA', cuenta, (c) => c('DOC_CLIPRO') === 'C' && c('DOC_ANULED') !== 'T')
+    return this.documentosDeCuenta('C', cuenta)
   }
   /** Comprobantes de clientes de ciertos tipos desde una fecha (para el ranking). */
   documentosDesde(desde: string, tipos: string[]) {
@@ -150,6 +155,74 @@ export class Consultas {
     }
     return porClave
   }
+  /**
+   * Comprobantes (de clientes y de proveedores) emitidos entre dos fechas AAAA-MM-DD, inclusive, del más nuevo al más
+   * viejo. Recorre un índice por fecha que se arma una vez por versión de docum; `filtro` mira valores crudos.
+   */
+  documentosEntre(desde: string, hasta: string, filtro?: (crudo: (campo: string) => string) => boolean): Fila[] {
+    const { t, orden } = this.s.derivado('docum', 'porFecha', (t) => {
+      const orden: { i: number; f: string }[] = []
+      for (let i = 0; i < t.cantidad; i++) if (!t.borrado(i)) orden.push({ i, f: t.crudo(i, 'DOC_FECEMI') })
+      return { t, orden: orden.sort((a, b) => (a.f === b.f ? b.i - a.i : a.f < b.f ? 1 : -1)) }
+    })
+    const d = desde.replaceAll('-', '')
+    const h = hasta.replaceAll('-', '')
+    const r: Fila[] = []
+    for (const { i, f } of orden) {
+      if (f > h) continue
+      if (f < d) break
+      if (!filtro || filtro((c) => t.crudo(i, c))) r.push(t.fila(i))
+    }
+    return r
+  }
+  /** Comprobantes de una cuenta de cliente (C) o de proveedor (P), sin anulados. */
+  documentosDeCuenta(lado: 'C' | 'P', cuenta: string) {
+    return this.filasPor('docum', 'DOC_CUENTA', cuenta, (c) => c('DOC_CLIPRO') === lado && c('DOC_ANULED') !== 'T')
+  }
+  /** Comprobantes imputados a un período de IVA (DOC_PERIOD, AAAAMM), sin anulados. */
+  documentosDelPeriodo(periodo: string) {
+    return this.filasPor('docum', 'DOC_PERIOD', periodo, (c) => c('DOC_ANULED') !== 'T')
+  }
+  /** Un comprobante por su clave interna (DOC_CLAVE_), con o sin anular. */
+  documentoPorClave(clave: string) {
+    return this.filasPor('docum', 'DOC_CLAVE_', clave)[0]
+  }
+  /** Proveedores por su cuenta en docum (PR_SUCURS + Str(PR_CODIGO, 6), "1     7"). */
+  proveedores() {
+    return this.s.derivado('proveedo', 'porCuenta', (t) =>
+      new Map([...t.filas()].map((p) => [`${p.PR_SUCURS}${String(p.PR_CODIGO).padStart(6)}`, p])))
+  }
+  /** Todos los clientes por código (para ponerle nombre a una lista de comprobantes). */
+  clientesPorCodigo() {
+    return this.clientes()
+  }
+
+  /** Todos los rubros por código (RU_CODIGO), tengan o no algo a la venta. */
+  rubrosPorCodigo() {
+    return this.s.derivado('rubros', 'porCodigo', (t) => new Map([...t.filas()].map((r) => [String(r.RU_CODIGO), String(r.RU_DESCRI ?? '').trim()])))
+  }
+  /** Renglones de comprobantes de un artículo, por su código compuesto (DCC_ARTICU, "1    11"). */
+  renglonesDeArticulo(compuesto: string) {
+    return this.filasPor('doccuer', 'DCC_ARTICU', compuesto)
+  }
+  /** Ajustes de stock de un artículo (ajustock), anulados incluidos. */
+  ajustesDeArticulo(compuesto: string) {
+    return [...this.s.tabla('ajustock').filas((c) => c('AS_ARTICUL') === compuesto)]
+  }
+
+  // ---- Caja
+
+  /** Movimientos de caja entre dos fechas AAAA-MM-DD, inclusive, en el orden en que se cargaron. */
+  movimientosCaja(desde: string, hasta: string) {
+    const d = desde.replaceAll('-', '')
+    const h = hasta.replaceAll('-', '')
+    return [...this.s.tabla('caja').filas((c) => c('CAJ_FECHA_') >= d && c('CAJ_FECHA_') <= h)]
+  }
+  /** Conceptos de caja (cod_caja) por número. */
+  conceptosCaja() {
+    return this.s.derivado('cod_caja', 'porNumero', (t) => new Map([...t.filas()].map((f) => [Number(f.COD_NUMERO), f])))
+  }
+
   /** DOC_CLAVE_ de los comprobantes que cobraron una orden de servicio. */
   clavesDeServicio() {
     return this.s.derivado('ord_fact', 'claves', (t) => new Set([...t.filas()].map((f) => f.OF_CODIGO as string)))

@@ -36,7 +36,8 @@ export default {
       // sin respuesta: igual que el local apagado
     }
     if (req.method === 'GET') {
-      const r = await deLaReplica(req, env, ctx)
+      // Un error de la réplica nunca corta el pedido: lo atiende la copia.
+      const r = await deLaReplica(req, env, ctx).catch((e) => (console.error(`Réplica: ${(e as Error).stack ?? e}`), null))
       if (r) return r
     }
     return sinLocal(new Request(req.url, { method: req.method, headers: req.headers, body: cuerpo }), env, url)
@@ -69,6 +70,17 @@ async function paraElLocal(req: Request, env: Env, clave: string) {
     const ids = await listar(env, 'pend/')
     const datos = await Promise.all(ids.map(async (id) => ({ id, dato: (await (await env.NUBE.get(id))?.text()) ?? '' })))
     return json(200, datos.filter((p) => p.dato))
+  }
+  // Diagnóstico: un GET directo a la réplica (despierta el contenedor), con su respuesta tal cual.
+  if (req.method === 'GET' && clave.startsWith('_replica/')) {
+    if (!env.REPLICA) return json(404, { error: 'Sin réplica' })
+    const u = new URL(req.url)
+    try {
+      const r = await getContainer(env.REPLICA, 'principal').fetch(new Request(new URL('/' + clave.slice('_replica/'.length) + u.search, u.origin), { headers: req.headers }))
+      return new Response(r.body, { status: r.status, headers: { 'Content-Type': r.headers.get('Content-Type') ?? 'text/plain', 'X-Replica-Status': String(r.status) } })
+    } catch (e) {
+      return json(502, { error: (e as Error).stack ?? String(e) })
+    }
   }
   if (req.method === 'GET' && clave === '_lista') return json(200, await listar(env, new URL(req.url).searchParams.get('prefijo') ?? undefined))
   // La réplica: el contenedor baja el manifiesto y los bloques; el local, el manifiesto que dejó la vez anterior.

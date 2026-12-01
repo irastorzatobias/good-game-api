@@ -59,6 +59,11 @@ export class Sistema {
     return tabla
   }
 
+  /** El archivo de cada tabla que lee la API (para la réplica en la nube). */
+  rutas(): { tabla: NombreTabla; ruta: string }[] {
+    return TABLAS.map((tabla) => ({ tabla, ruta: this.archivos.get(tabla)! }))
+  }
+
   private leer(nombre: string): Tabla {
     const ruta = this.archivos.get(nombre)
     if (!ruta) throw new Error(`No está la tabla ${nombre} en ${this.carpeta}`)

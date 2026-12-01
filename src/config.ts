@@ -20,7 +20,8 @@ export type Config = {
   // (scripts/wine/preparar.sh). Sin él, la API escribe con el ayudante de Windows.
   wine: { prefijo: string } | null
   // Copia en la nube (Worker de Cloudflare) de lo que lee la app, para cuando el local está apagado. Sin ella, no se sube.
-  nube: { url: string; clave: string } | null
+  // `replica`: además sube las tablas del sistema para la réplica (la misma API corriendo en un contenedor de Cloudflare).
+  nube: { url: string; clave: string; replica: boolean } | null
 }
 
 // Instalado, todo vive junto al .exe; en desarrollo, en la carpeta del proyecto.
@@ -34,9 +35,9 @@ function leerJson(): Record<string, unknown> {
 
 function leerNube(v: unknown): Config['nube'] {
   if (!v) return null
-  const { url, clave } = v as Record<string, unknown>
+  const { url, clave, replica } = v as Record<string, unknown>
   if (typeof url !== 'string' || typeof clave !== 'string' || !url || !clave) throw new Error('config.json: "nube" lleva { "url", "clave" }')
-  return { url: url.replace(/\/+$/, ''), clave }
+  return { url: url.replace(/\/+$/, ''), clave, replica: replica === true }
 }
 
 function leerWine(v: unknown): Config['wine'] {

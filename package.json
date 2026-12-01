@@ -1,6 +1,6 @@
 {
   "name": "good-game-api",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "private": true,
   "type": "module",
   "description": "API de la app de clientes de Good Game: lee el sistema Visual FoxPro (Sistema_Local) y guarda los datos propios de la app en SQLite.",
@@ -16,6 +16,7 @@
     "build:exe": "node scripts/build-exe.mjs"
   },
   "devDependencies": {
+    "@cloudflare/containers": "^0.3.7",
     "@types/node": "^22.20.5",
     "esbuild": "^0.28.2",
     "postject": "^1.0.0-alpha.6",

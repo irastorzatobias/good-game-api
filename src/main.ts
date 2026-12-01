@@ -12,7 +12,7 @@
 import { networkInterfaces } from 'node:os'
 import { ArchivoContenido } from './app/contenido.ts'
 import { AppStore } from './app/store.ts'
-import { guardarSistema, leerConfig } from './config.ts'
+import { guardarSistema, leerConfig, type Config } from './config.ts'
 import type { Deps } from './dominio/deps.ts'
 import { servidor } from './http.ts'
 import { rutas } from './rutas.ts'
@@ -31,6 +31,10 @@ import { EscritorVfp } from './escritor/escritor.ts'
 import { EscritorWine } from './escritor/wine.ts'
 import { terminalDe } from './sistema/terminal.ts'
 import { Nube } from './nube/subida.ts'
+import { SubidaReplica } from './nube/replica.ts'
+import { BajadaReplica } from './nube/bajada.ts'
+import { join } from 'node:path'
+import { createServer } from 'node:http'
 
 // node:sqlite avisa que es experimental en cada arranque: no aporta nada en el log.
 process.removeAllListeners('warning').on('warning', (w) => w.name !== 'ExperimentalWarning' && console.warn(w))
@@ -60,8 +64,7 @@ function abrirSistema(carpeta: string | null): Sistema {
   }
 }
 
-function abrir(): Deps & { puerto: number; tablas: Sistema; backups: string; nube: Nube | null } {
-  const cfg = leerConfig()
+function abrir(cfg: Config = leerConfig()): Deps & { puerto: number; tablas: Sistema; backups: string; nube: Nube | null; replica: SubidaReplica | null } {
   const tablas = abrirSistema(cfg.sistema)
   // Sin la carpeta de PDFs la app arma los suyos: no impide arrancar.
   const pdfs = cfg.pdfs && existsSync(cfg.pdfs) ? new ArchivoPdfs(cfg.pdfs) : null
@@ -79,7 +82,7 @@ function abrir(): Deps & { puerto: number; tablas: Sistema; backups: string; nub
     : null
   if (escritura) console.log(`Escribe en el sistema de ${cfg.escritura} (terminal ${escritura.terminal.machin}${cfg.wine ? ', con wine' : ''}).`)
   return { tablas, sistema, pdfs, app, contenido: new ArchivoContenido(cfg.contenido), escritura, puerto: cfg.puerto, backups: cfg.backups,
-    nube: cfg.nube && new Nube(cfg.nube) }
+    nube: cfg.nube && new Nube(cfg.nube), replica: cfg.nube?.replica ? new SubidaReplica(cfg.nube, tablas, app, cfg.contenido) : null }
 }
 
 const direcciones = () =>
@@ -97,8 +100,8 @@ function fallar(e: unknown): never {
   process.exit(1)
 }
 
-function ejecutar() {
-  const d = abrir()
+function ejecutar(cfg?: Config, bajada?: { replica: BajadaReplica; base: string }) {
+  const d = abrir(cfg)
   if (comando === 'clave') {
     const [dni, clave] = args
     if (!dni || !clave) throw new Error('Uso: good-game-api clave <DNI> <clave>')
@@ -135,8 +138,18 @@ function ejecutar() {
       .listen(d.puerto, () => {
         console.log(`Good Game API ${VERSION} funcionando. Lee el sistema de ${d.tablas.carpeta}`)
         for (const ip of ['localhost', ...direcciones()]) console.log(`  http://${ip}:${d.puerto}`)
-        respaldarCadaDia(d.app, d.backups)
-        d.nube?.sincronizarSeguido(d, api)
+        if (bajada) {
+          // Réplica: no respalda ni sube nada; cambia la base cuando llega una versión nueva.
+          bajada.replica.seguir(bajada.base, (ruta) => {
+            const anterior = d.app
+            d.app = new AppStore(ruta)
+            anterior.cerrar()
+          })
+        } else {
+          respaldarCadaDia(d.app, d.backups)
+          d.nube?.sincronizarSeguido(d, api)
+          d.replica?.seguir()
+        }
         console.log('No cierres esta ventana mientras la app esté en uso.')
       })
   } else {
@@ -150,10 +163,45 @@ if (HERRAMIENTAS.includes(comando)) {
   herramienta(comando, args).then(() => process.exit(0), fallar)
 } else if (comando === 'estado' || (!comando && esWindows && process.stdout.isTTY && servicio(SERVICIO_API).instalado)) {
   tablero(leerConfig()).catch(fallar)
+} else if (process.env.GG_REPLICA_URL) {
+  arrancarReplica(process.env.GG_REPLICA_URL, process.env.GG_REPLICA_CLAVE ?? '').catch(fallar)
 } else {
   try {
     ejecutar()
   } catch (e) {
     fallar(e)
   }
+}
+
+/**
+ * La réplica en la nube (contenedor de Cloudflare): arma la carpeta con lo último que subió el local y levanta la
+ * misma API sobre ella, sin escritura ni subidas. Hasta que haya réplica, reintenta.
+ */
+async function arrancarReplica(url: string, clave: string) {
+  const carpeta = process.env.GG_REPLICA_CARPETA ?? '/tmp/replica'
+  const replica = new BajadaReplica({ url, clave }, carpeta)
+  const puerto = Number(process.env.PORT ?? 8080)
+  // Mientras se arma, el puerto contesta 503 con el motivo: quien la llama no espera de más y sabe qué pasa.
+  let estado = 'Armando la réplica'
+  const armando = createServer((_req, res) => {
+    res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify({ error: estado }))
+  }).listen(puerto)
+  let base: string | null = null
+  for (;;) {
+    try {
+      base = (await replica.actualizar()).base
+      if (base) break
+      estado = 'La réplica no trae la base de la app'
+    } catch (e) {
+      estado = (e as Error).stack ?? (e as Error).message
+    }
+    console.error(`Réplica: ${estado}. Reintento en 10 s.`)
+    await new Promise((r) => setTimeout(r, 10_000))
+  }
+  await new Promise((r) => armando.close(r))
+  console.log(`Réplica armada con los datos del ${replica.fecha}.`)
+  ejecutar({
+    ...leerConfig(), sistema: join(carpeta, 'sistema'), base, contenido: join(carpeta, 'contenido.json'), pdfs: null,
+    escritura: null, wine: null, nube: null, urlPublica: null, puerto,
+  }, { replica, base })
 }

@@ -1,0 +1,15 @@
+# La réplica en la nube (nube/replica.ts): la misma API, en modo réplica (GG_REPLICA_URL), sin escritura ni subidas.
+# La arma wrangler al desplegar el Worker (nube/wrangler.jsonc); el contexto es la raíz del repo.
+FROM node:22-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY src ./src
+RUN npx esbuild src/main.ts --bundle --platform=node --target=node22 --format=cjs --outfile=main.cjs \
+      --define:__VERSION__="\"$(node -p 'require("./package.json").version')\""
+
+FROM node:22-slim
+WORKDIR /app
+COPY --from=build /app/main.cjs ./main.cjs
+EXPOSE 8080
+CMD ["node", "main.cjs"]

@@ -5,7 +5,7 @@ API caída), la app sigue viendo **lo último que había cuando el server estuvo
 para cada cliente que tenía la sesión abierta su perfil, cuenta (último año), comprobantes y sus PDF, puntos,
 órdenes de servicio y solicitudes. Sin el local no se puede iniciar sesión ni hacer cambios (503 con un mensaje).
 
-Todo es gratis en Cloudflare (Workers + R2 dentro de los límites gratuitos).
+Workers y R2 entran en los límites gratuitos; la réplica (abajo) usa Containers, que necesita Workers Paid.
 
 ## Cómo funciona
 
@@ -36,6 +36,25 @@ No se puede comprar ni canjear puntos (dependen de precios, stock y saldo del lo
   compartida: puede llevar claves). Al volver, la API los carga en orden con las mismas rutas y con la hora en que
   pasaron (`src/nube/pendientes.ts`); uno que ya no corresponde se descarta y queda en el log.
 - Las sesiones abiertas sin el local (`ses-off/`, `adm-off/`) pasan a la base del local con el mismo token.
+
+## Réplica (la API en un contenedor)
+
+Antes que la foto, el Worker prueba con la **réplica**: la misma API corriendo en un contenedor de Cloudflare sobre
+las tablas que sube el local. Responde exactamente como el local (todas las lecturas, no solo lo que tiene la foto),
+con los datos de hasta la última subida. Escribir sigue siendo cosa del local.
+
+- `src/nube/replica.ts` (local, con `"nube": { …, "replica": true }`): cada 90 s sube las tablas que lee la API, una
+  copia de la base (`VACUUM INTO`) y `contenido.json`, partidas en bloques de 1 MB comprimidos y guardados por su hash
+  (`rep/b/<sha256>`), y el manifiesto (`rep/manifiesto`). Solo viajan los bloques nuevos: una venta toca dos o tres.
+  Al reiniciar no se vuelve a subir nada (lee qué hay arriba). Los bloques sin uso se borran una pasada después.
+- `src/nube/bajada.ts` (contenedor, `GG_REPLICA_URL`/`GG_REPLICA_CLAVE`): arma la carpeta desde el manifiesto, lo
+  revisa cada minuto y reemplaza lo que cambió (archivo aparte + rename; la base, en un archivo nuevo). Mientras se
+  arma contesta 503 con el motivo.
+- `nube/replica.ts` + `Dockerfile.replica`: el contenedor (`standard-1`, una instancia). Duerme a los 15 minutos sin
+  pedidos, así que no cuesta mientras el local está prendido; arrancar en frío lleva unos segundos, y mientras tanto
+  contesta la foto (el Worker espera a la réplica hasta 12 s).
+- Lo que la réplica no puede atender (no arrancó, falló, o la sesión se abrió con el local apagado y solo la conoce la
+  copia: 401) lo atiende la foto como antes. Las escrituras (POST/PATCH/DELETE) van siempre a `sinLocal.ts`.
 
 ## Prueba
 

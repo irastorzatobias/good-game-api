@@ -7,14 +7,22 @@
 // /_nube/… es solo para la API del local (clave compartida): subir y borrar piezas de la copia, leer lo anotado
 // (_pendientes) y listar todo (_lista).
 
-import { json, sinLocal, type Env } from './sinLocal.ts'
+import { getContainer } from '@cloudflare/containers'
+import { CORS, json, sinLocal, type Env } from './sinLocal.ts'
+
+export { Replica } from './replica.ts'
+// La librería de contenedores lo pide en el entrypoint para arrancarlos.
+export { ContainerProxy } from '@cloudflare/containers'
 
 /** Lo que devuelve Cloudflare cuando el túnel o la API no están: el local no contestó. */
 const SIN_LOCAL = new Set([502, 504, 530])
 const ESPERA_LECTURA_MS = 15_000
+// Lo que se espera a la réplica (si estaba dormida, arranca y arma las tablas). Si no llega, contesta la copia y la
+// réplica sigue arrancando para los pedidos que vienen.
+const ESPERA_REPLICA_MS = 12_000
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url)
     if (url.pathname.startsWith('/_nube/')) return paraElLocal(req, env, url.pathname.slice('/_nube/'.length))
     // Se guarda el cuerpo antes de mandarlo: si el local no contesta, lo atiende la copia.
@@ -27,8 +35,32 @@ export default {
     } catch {
       // sin respuesta: igual que el local apagado
     }
+    if (req.method === 'GET') {
+      const r = await deLaReplica(req, env, ctx)
+      if (r) return r
+    }
     return sinLocal(new Request(req.url, { method: req.method, headers: req.headers, body: cuerpo }), env, url)
   },
+}
+
+/**
+ * Una lectura que atiende la réplica, o null si no puede (no arrancó a tiempo, falló o no conoce la sesión: una
+ * sesión abierta con el local apagado solo la conoce la copia).
+ */
+async function deLaReplica(req: Request, env: Env, ctx: ExecutionContext): Promise<Response | null> {
+  if (!env.REPLICA) return null
+  const pedido = getContainer(env.REPLICA, 'principal').fetch(new Request(req.url, { method: 'GET', headers: req.headers }))
+  ctx.waitUntil(pedido.catch(() => undefined))
+  const res = await Promise.race([
+    pedido.catch((e) => (console.error(`Réplica: ${(e as Error).message}`), null)),
+    new Promise<null>((r) => setTimeout(() => r(null), ESPERA_REPLICA_MS)),
+  ])
+  if (res && res.status >= 500) console.error(`Réplica: ${res.status} en ${new URL(req.url).pathname}: ${(await res.clone().text()).slice(0, 300)}`)
+  if (!res || res.status >= 500 || res.status === 401) return null
+  const h = new Headers(res.headers)
+  h.set('X-GG-Respaldo', 'replica')
+  for (const [k, v] of Object.entries(CORS)) h.set(k, v)
+  return new Response(res.body, { status: res.status, headers: h })
 }
 
 async function paraElLocal(req: Request, env: Env, clave: string) {
@@ -38,7 +70,12 @@ async function paraElLocal(req: Request, env: Env, clave: string) {
     const datos = await Promise.all(ids.map(async (id) => ({ id, dato: (await (await env.NUBE.get(id))?.text()) ?? '' })))
     return json(200, datos.filter((p) => p.dato))
   }
-  if (req.method === 'GET' && clave === '_lista') return json(200, await listar(env))
+  if (req.method === 'GET' && clave === '_lista') return json(200, await listar(env, new URL(req.url).searchParams.get('prefijo') ?? undefined))
+  // La réplica: el contenedor baja el manifiesto y los bloques; el local, el manifiesto que dejó la vez anterior.
+  if (req.method === 'GET' && clave.startsWith('rep/') && !clave.includes('..')) {
+    const o = await env.NUBE.get(clave)
+    return o ? new Response(o.body) : json(404, { error: 'No existe' })
+  }
   if (!clave || clave.includes('..') || clave.startsWith('_')) return json(400, { error: 'Clave de pieza inválida' })
   if (req.method === 'PUT') {
     await env.NUBE.put(clave, req.body, { httpMetadata: { contentType: req.headers.get('Content-Type') ?? 'application/octet-stream' } })

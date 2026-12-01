@@ -93,6 +93,11 @@ export class AppStore {
     }
   }
 
+  /** Cierra la base (la réplica en la nube la reemplaza por una versión nueva). */
+  cerrar() {
+    this.db.close()
+  }
+
   /** Copia consistente de la base (aunque la API esté atendiendo) en `destino`, que no debe existir. */
   copiarA(destino: string) {
     this.correr('VACUUM INTO ?', destino)

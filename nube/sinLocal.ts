@@ -7,7 +7,7 @@
 
 import { carpetaCliente, cifrar, claveDni, sha256, verificador, verificar } from './cripto.ts'
 
-export type Env = { NUBE: R2Bucket; ORIGEN: string; CLAVE: string }
+export type Env = { NUBE: R2Bucket; ORIGEN: string; CLAVE: string; REPLICA_URL: string; REPLICA?: DurableObjectNamespace<import('./replica.ts').Replica> }
 
 // Rutas que la app lee sin sesión: misma lista que PUBLICAS en src/nube/foto.ts.
 const PUBLICAS = new Set(['/rubros', '/articulos', '/cotizacion', '/tipodocu', '/promo'])

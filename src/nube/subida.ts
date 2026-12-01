@@ -8,13 +8,15 @@ import { documentoDeAcceso } from '../dominio/admin.ts'
 import { VERSION } from '../version.ts'
 import { carpetaCliente, foto, sha256, type Pieza } from './foto.ts'
 import { aplicar, descifrar } from './pendientes.ts'
+import { ClienteNube, type ConfigNube } from './cliente.ts'
 
-export type ConfigNube = { url: string; clave: string }
+export type { ConfigNube }
+
 
 const CADA_MS = 10 * 60 * 1000
 const EN_PARALELO = 4
-// Lo que maneja el Worker (anotaciones y sesiones de cuando el local estaba apagado): el barrido no lo toca.
-const DEL_WORKER = ['pend/', 'ses-off/', 'adm-off/', 'meta']
+// Lo que maneja el Worker (anotaciones y sesiones de cuando el local estaba apagado) y la réplica: el barrido no lo toca.
+const DEL_WORKER = ['pend/', 'ses-off/', 'adm-off/', 'meta', 'rep/']
 
 export class Nube {
   // Lo que ya está arriba, clave → huella. Vive en memoria: al arrancar se sube todo una vez y se barre lo que sobre.
@@ -22,19 +24,14 @@ export class Nube {
   private barrido = false
   private readonly probados = new Set<string>() // cuentas a las que ya se les probó la clave de fábrica
   private readonly cfg: ConfigNube
+  private readonly cliente: ClienteNube
   constructor(cfg: ConfigNube) {
     this.cfg = cfg
+    this.cliente = new ClienteNube(cfg)
   }
 
-  private async pedir(metodo: 'GET' | 'PUT' | 'DELETE', clave: string, cuerpo?: Buffer, tipo?: string) {
-    const res = await fetch(`${this.cfg.url}/_nube/${clave}`, {
-      method: metodo,
-      headers: { 'X-Nube-Clave': this.cfg.clave, ...(tipo && { 'Content-Type': tipo }) },
-      body: cuerpo && new Uint8Array(cuerpo),
-      signal: AbortSignal.timeout(60_000),
-    })
-    if (!res.ok) throw new Error(`${metodo} ${clave}: ${res.status} ${await res.text().catch(() => '')}`.trim())
-    return res
+  private pedir(metodo: 'GET' | 'PUT' | 'DELETE', clave: string, cuerpo?: Buffer, tipo?: string) {
+    return this.cliente.pedir(metodo, clave, cuerpo, tipo)
   }
 
   private async subir(p: Pieza) {

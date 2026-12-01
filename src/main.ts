@@ -3,6 +3,7 @@
 // good-game-api cuentas      cuenta para todos los clientes con CUIT o DNI: entran con ese número y esa es la clave
 //                             (--todas: también a los que ya tenían otra clave)
 // good-game-api admin U X     crea un usuario del panel del local (/admin) o le cambia la clave
+// good-game-api quitar-admin U  borra un usuario del panel con sus sesiones
 // good-game-api revisar       comprueba la configuración y lee las tablas
 // good-game-api backup        hace ahora la copia de seguridad de la base de la app
 // good-game-api version       muestra la versión (la usa Actualizar.bat)
@@ -122,6 +123,11 @@ function ejecutar(cfg?: Config, bajada?: { replica: BajadaReplica; base: string 
     if (clave.length < CLAVE_MINIMA) throw new Error(`La clave tiene que tener al menos ${CLAVE_MINIMA} caracteres`)
     d.app.fijarAdmin(usuario.toLowerCase(), clave, ahora())
     console.log(`Usuario del panel "${usuario.toLowerCase()}" listo. Entrá a la app en /admin.`)
+  } else if (comando === 'quitar-admin') {
+    const [usuario] = args
+    if (!usuario) throw new Error('Uso: good-game-api quitar-admin <usuario>')
+    const u = usuario.toLowerCase()
+    console.log(d.app.quitarAdmin(u) ? `Usuario del panel "${u}" borrado, con sus sesiones.` : `No existe el usuario del panel "${u}".`)
   } else if (comando === 'backup') {
     console.log(`Copia guardada en ${respaldar(d.app, d.backups, true)}`)
   } else if (comando === 'revisar') {

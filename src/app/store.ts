@@ -224,6 +224,17 @@ export class AppStore {
       ON CONFLICT(usuario) DO UPDATE SET hash = excluded.hash`, usuario, hash, fecha)
     this.guardarVerificador('admins', usuario, hash, clave)
   }
+  /** Borra el usuario del panel con sus sesiones y su versión liviana de la clave. Devuelve si existía. */
+  quitarAdmin(usuario: string) {
+    let existia = false
+    this.transaccion(() => {
+      existia = !!this.uno('SELECT usuario FROM admins WHERE usuario = ?', usuario)
+      this.correr('DELETE FROM sesiones_admin WHERE usuario = ?', usuario)
+      this.correr("DELETE FROM verificadores WHERE tabla = 'admins' AND quien = ?", usuario)
+      this.correr('DELETE FROM admins WHERE usuario = ?', usuario)
+    })
+    return existia
+  }
   recordarVerificadorAdmin(usuario: string, clave: string) {
     for (const r of this.sinVerificador('admins', usuario)) this.guardarVerificador('admins', r.quien, r.hash, clave)
   }

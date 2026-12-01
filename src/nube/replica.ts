@@ -45,9 +45,11 @@ export class SubidaReplica {
   /** Una pasada. Devuelve cuántos bloques se subieron y cuántos se borraron. */
   async pasada() {
     if (!this.arriba) {
-      this.arriba = new Set((await this.nube.json<string[]>(`_lista?prefijo=${encodeURIComponent(PREFIJO_BLOQUES)}`)).map((c) => c.slice(PREFIJO_BLOQUES.length)))
+      // Las dos lecturas o ninguna: si la segunda falla, la próxima pasada vuelve a empezar por acá.
+      const lista = await this.nube.json<string[]>(`_lista?prefijo=${encodeURIComponent(PREFIJO_BLOQUES)}`)
       const previo = await this.nube.bajar(MANIFIESTO)
       if (previo) this.manifiestoAnterior = new Set(Object.values((JSON.parse(previo.toString()) as Manifiesto).archivos).flatMap((a) => a.bloques))
+      this.arriba = new Set(lista.map((c) => c.slice(PREFIJO_BLOQUES.length)))
     }
     const arriba = this.arriba
     const archivos: Manifiesto['archivos'] = {}

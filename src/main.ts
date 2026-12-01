@@ -32,6 +32,7 @@ import { EscritorVfp } from './escritor/escritor.ts'
 import { EscritorWine } from './escritor/wine.ts'
 import { terminalDe } from './sistema/terminal.ts'
 import { Nube } from './nube/subida.ts'
+import type { ConfigNube } from './nube/cliente.ts'
 import { SubidaReplica } from './nube/replica.ts'
 import { BajadaReplica } from './nube/bajada.ts'
 import { join } from 'node:path'
@@ -65,7 +66,7 @@ function abrirSistema(carpeta: string | null): Sistema {
   }
 }
 
-function abrir(cfg: Config = leerConfig()): Deps & { puerto: number; tablas: Sistema; backups: string; nube: Nube | null; replica: SubidaReplica | null } {
+function abrir(cfg: Config = leerConfig(), enLaNube: ConfigNube | null = cfg.nube): Deps & { puerto: number; tablas: Sistema; backups: string; nube: Nube | null; replica: SubidaReplica | null } {
   const tablas = abrirSistema(cfg.sistema)
   // Sin la carpeta de PDFs la app arma los suyos: no impide arrancar.
   const pdfs = cfg.pdfs && existsSync(cfg.pdfs) ? new ArchivoPdfs(cfg.pdfs) : null
@@ -82,7 +83,7 @@ function abrir(cfg: Config = leerConfig()): Deps & { puerto: number; tablas: Sis
     }
     : null
   if (escritura) console.log(`Escribe en el sistema de ${cfg.escritura} (terminal ${escritura.terminal.machin}${cfg.wine ? ', con wine' : ''}).`)
-  return { tablas, sistema, pdfs, app, contenido: new ArchivoContenido(cfg.contenido), escritura, puerto: cfg.puerto, backups: cfg.backups,
+  return { tablas, sistema, pdfs, app, contenido: new ArchivoContenido(cfg.contenido), escritura, enLaNube, puerto: cfg.puerto, backups: cfg.backups,
     nube: cfg.nube && new Nube(cfg.nube), replica: cfg.nube?.replica ? new SubidaReplica(cfg.nube, tablas, app, cfg.contenido) : null }
 }
 
@@ -101,8 +102,8 @@ function fallar(e: unknown): never {
   process.exit(1)
 }
 
-function ejecutar(cfg?: Config, bajada?: { replica: BajadaReplica; base: string }) {
-  const d = abrir(cfg)
+function ejecutar(cfg?: Config, bajada?: { replica: BajadaReplica; base: string; nube: ConfigNube }) {
+  const d = abrir(cfg, bajada?.nube)
   if (comando === 'clave') {
     const [dni, clave] = args
     if (!dni || !clave) throw new Error('Uso: good-game-api clave <DNI> <clave>')
@@ -209,5 +210,5 @@ async function arrancarReplica(url: string, clave: string) {
   ejecutar({
     ...leerConfig(), sistema: join(carpeta, 'sistema'), base, contenido: join(carpeta, 'contenido.json'), pdfs: null,
     escritura: null, wine: null, nube: null, urlPublica: null, puerto,
-  }, { replica, base })
+  }, { replica, base, nube: { url, clave } })
 }

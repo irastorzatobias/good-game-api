@@ -8,6 +8,7 @@ import { documentoDeAcceso } from '../dominio/admin.ts'
 import { VERSION } from '../version.ts'
 import { carpetaCliente, foto, sha256, type Pieza } from './foto.ts'
 import { aplicar, descifrar } from './pendientes.ts'
+import { clientesPorCarpeta, describir, fechaDePendiente } from './historial.ts'
 import { ClienteNube, type ConfigNube } from './cliente.ts'
 
 export type { ConfigNube }
@@ -43,13 +44,17 @@ export class Nube {
   private async cargarPendientes(d: Deps, rutas: Ruta[]) {
     const lista = (await (await this.pedir('GET', '_pendientes')).json()) as { id: string; dato: string }[]
     if (!lista.length) return 0
-    const porCarpeta = new Map(d.sistema.buscarClientes('').map((c) => [carpetaCliente(c.CLI_CODIGO as string), c.CLI_CODIGO as string]))
+    const clienteDe = clientesPorCarpeta(d)
     for (const { id, dato } of lista) {
       const p = descifrar(dato, this.cfg.clave)
+      // Queda en el historial (el panel lo muestra) con su resultado; uno que falla no frena a los demás.
+      const registro = { id, ...describir(d, p, clienteDe), hecho: fechaDePendiente(p), cargado: new Date().toISOString() }
       try {
-        for (const carpeta of await aplicar(d, rutas, p, (c) => porCarpeta.get(c))) this.subido.delete(carpeta)
+        for (const carpeta of await aplicar(d, rutas, p, clienteDe)) this.subido.delete(carpeta)
+        d.app.registrarSinConexion({ ...registro, resultado: 'ok', detalle: null })
       } catch (e) {
         console.error(`Copia en la nube: no se cargó ${p.tipo === 'pedido' ? `${p.metodo} ${p.path}` : p.tipo} (${(e as Error).message})`)
+        d.app.registrarSinConexion({ ...registro, resultado: 'error', detalle: (e as Error).message })
       }
       await this.pedir('DELETE', id)
       // La sesión ya está en la base del local (y en el índice "sesiones" de la próxima subida).

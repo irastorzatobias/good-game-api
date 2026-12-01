@@ -7,6 +7,7 @@ import { canjear, puntos } from './dominio/puntos.ts'
 import { escribir, marcarLeidos, orden, ordenes, responder, solicitar } from './dominio/servicio.ts'
 import { notaDeVenta } from './dominio/ventas.ts'
 import { VERSION } from './version.ts'
+import { sinConexion } from './nube/historial.ts'
 import { comprobanteDelSistema, consultarComprobantes } from './dominio/consultas/comprobantes.ts'
 import { cuentaCorriente } from './dominio/consultas/cuentaCorriente.ts'
 import { consultarCaja } from './dominio/consultas/caja.ts'
@@ -69,6 +70,8 @@ export const rutas = (d: Deps): Ruta[] => [
 
   // ---- Panel del local (/admin en la app)
   r('POST', /^\/admin\/login$/, ({ body }) => loginAdmin(d, body), 'publica'),
+  // Lo hecho con el local apagado: lo que espera en la nube y lo que ya se cargó, con su resultado
+  r('GET', /^\/admin\/sin-conexion$/, () => sinConexion(d, d.enLaNube), 'admin'),
   // ?q=texto&filtro=todos|con|sin&desde=0
   r('GET', /^\/admin\/clientes$/, ({ query }) => buscarClientes(d, (query.get('q') ?? '').trim(), query.get('filtro') ?? 'todos', Number(query.get('desde') ?? 0)), 'admin'),
   // body: { clave } — da de alta la cuenta o cambia la clave

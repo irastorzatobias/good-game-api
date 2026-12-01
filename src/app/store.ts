@@ -25,10 +25,14 @@ CREATE TABLE IF NOT EXISTS notas_items (nro INTEGER NOT NULL REFERENCES notas(nr
   precio REAL NOT NULL, tasa_iva REAL NOT NULL, bonif REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS notas_cliente ON notas(cliente);
 CREATE INDEX IF NOT EXISTS mensajes_orden ON mensajes(orden);
+-- Lo hecho con el local apagado, al cargarse (src/nube/historial.ts): resultado 'ok' o 'error' (detalle, el motivo).
+CREATE TABLE IF NOT EXISTS sin_conexion (id TEXT PRIMARY KEY, tipo TEXT NOT NULL, accion TEXT NOT NULL, quien TEXT NOT NULL,
+  hecho TEXT NOT NULL, cargado TEXT NOT NULL, resultado TEXT NOT NULL, detalle TEXT);
 CREATE TABLE IF NOT EXISTS verificadores (tabla TEXT NOT NULL, quien TEXT NOT NULL, hash TEXT NOT NULL, valor TEXT NOT NULL,
   PRIMARY KEY (tabla, quien));
 `
 
+export type SinConexion = { id: string; tipo: string; accion: string; quien: string; hecho: string; cargado: string; resultado: 'ok' | 'error'; detalle: string | null }
 export type Prefs = { foto: string | null; notificaciones: boolean; avisosServicio: boolean }
 export type Movimiento = { id: string; fecha: string; detalle: string; puntos: number }
 export type Cupon = { codigo: string; premio: string; fecha: string; vence: string }
@@ -91,6 +95,17 @@ export class AppStore {
       this.db.exec('ROLLBACK')
       throw e
     }
+  }
+
+  // ---- Lo hecho con el local apagado (src/nube/historial.ts)
+
+  registrarSinConexion(r: SinConexion) {
+    this.correr(`INSERT OR REPLACE INTO sin_conexion (id, tipo, accion, quien, hecho, cargado, resultado, detalle)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, r.id, r.tipo, r.accion, r.quien, r.hecho, r.cargado, r.resultado, r.detalle)
+  }
+  /** Lo último que se cargó primero. */
+  historialSinConexion(limite = 300) {
+    return this.todos('SELECT * FROM sin_conexion ORDER BY cargado DESC, hecho DESC LIMIT ?', limite) as SinConexion[]
   }
 
   /** Cierra la base (la réplica en la nube la reemplaza por una versión nueva). */

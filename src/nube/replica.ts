@@ -5,7 +5,7 @@
 // manifiesto. Los bloques que ya nadie usa se borran una pasada después (un contenedor puede estar bajando el
 // manifiesto anterior).
 
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -37,7 +37,8 @@ export class SubidaReplica {
     this.fuentes = [
       ...tablas.rutas().map(({ tabla, ruta }) => ({ nombre: `sistema/${tabla}.dbf`, ruta: () => ruta })),
       // La base se copia entera en cada pasada (VACUUM INTO, consistente aunque la API esté atendiendo); es chica.
-      { nombre: 'app.db', ruta: () => (rmSync(copiaApp, { force: true }), app.copiarA(copiaApp), copiaApp), despues: () => rmSync(copiaApp, { force: true }) },
+      // La carpeta temporal se vuelve a crear si hace falta: Windows limpia TEMP y la API puede correr semanas.
+      { nombre: 'app.db', ruta: () => (mkdirSync(tmp, { recursive: true }), rmSync(copiaApp, { force: true }), app.copiarA(copiaApp), copiaApp), despues: () => rmSync(copiaApp, { force: true }) },
       { nombre: 'contenido.json', ruta: () => contenido },
     ]
   }

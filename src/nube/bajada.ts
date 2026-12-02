@@ -51,6 +51,10 @@ export class BajadaReplica {
       if (nombre === 'app.db') base = destino
       cambiados++
     }
+    // Lo que salió del manifiesto se borra también de la carpeta.
+    for (const nombre of Object.keys(this.actual?.archivos ?? {})) {
+      if (!(nombre in m.archivos) && nombre !== 'app.db') rmSync(join(this.carpeta, nombre), { force: true })
+    }
     // Los bloques que ya no usa ningún archivo se sueltan.
     const usados = new Set(Object.values(m.archivos).flatMap((a) => a.bloques))
     for (const h of this.bloques.keys()) if (!usados.has(h)) this.bloques.delete(h)

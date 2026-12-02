@@ -8,8 +8,11 @@ export const TABLAS = ['clientes', 'articulo', 'docum', 'doccuer', 'doctexto', '
   'ord_repa', 'equipos', 'producto', 'tecnicos', 'ord_status', 'ord_fact', 'or_mater'] as const
 export type NombreTabla = (typeof TABLAS)[number]
 
-/** Tablas que no se copian fuera del local (las claves de los usuarios de sistema.exe). */
-const NO_SALEN = new Set(['password'])
+/**
+ * Tablas que no se copian fuera del local: las claves de los usuarios de sistema.exe, con cualquier nombre que tengan
+ * ("_password", "_password - copia"...) y las de usuarios (appuser, foxuser).
+ */
+const noSale = (tabla: string) => /pass|clave|user/i.test(tabla)
 
 export class SistemaOcupado extends Error {}
 
@@ -67,7 +70,7 @@ export class Sistema {
    * que el local, y cada una lee las suyas), menos las claves de los usuarios del sistema, que nunca salen del local.
    */
   rutas(): { tabla: string; ruta: string }[] {
-    return [...this.archivos].filter(([tabla]) => !NO_SALEN.has(tabla)).map(([tabla, ruta]) => ({ tabla, ruta }))
+    return [...this.archivos].filter(([tabla]) => !noSale(tabla)).map(([tabla, ruta]) => ({ tabla, ruta }))
   }
 
   private leer(nombre: string): Tabla {

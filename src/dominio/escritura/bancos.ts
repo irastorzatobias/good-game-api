@@ -6,11 +6,11 @@ import { CLAVE_DOC, formatear } from '../../escritor/plan.ts'
 import { hoy, sumarDias } from '../../fechas.ts'
 import { HttpError } from '../../http.ts'
 import type { Deps } from '../deps.ts'
-import { contexto, ejecutar, fecha, numero, objeto, texto, type Contexto } from './comun.ts'
+import { contexto, ejecutar, fecha, numero, objeto, texto, type Contexto, lectura } from './comun.ts'
 
 /** GET /admin/sistema/cupones-en-cartera — cupones de tarjeta que se pueden depositar. */
 export function cuponesEnCartera(d: Deps, admin: string) {
-  const c = contexto(d, admin)
+  const c = lectura(d, admin)
   const tarjetas = new Map(c.leer.tarjetas().map((t) => [Number(t.TAR_CODI), String(t.TAR_TIPO)]))
   return c.leer.cuponesEnCartera().map((x) => ({
     clave: x.CP_CLAVE_, tarjeta: tarjetas.get(Number(x.CP_BANCO_)) ?? '', numero: x.CP_NUMERO, fecha: x.CP_FECHA_, importe: x.CP_IMPORT,

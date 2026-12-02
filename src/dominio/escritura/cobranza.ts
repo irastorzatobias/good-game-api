@@ -6,7 +6,7 @@ import { CLAVE_DOC, formatear } from '../../escritor/plan.ts'
 import { hoy } from '../../fechas.ts'
 import { HttpError } from '../../http.ts'
 import type { Deps } from '../deps.ts'
-import { contexto, ejecutar, fecha, lista, numero, texto, type Contexto, USUARIO_SISTEMA } from './comun.ts'
+import { contexto, ejecutar, fecha, lista, numero, texto, type Contexto, USUARIO_SISTEMA, lectura } from './comun.ts'
 import { aplicar } from './cuentaCorriente.ts'
 
 function pago(c: Contexto, p: Record<string, unknown>): Pago {
@@ -41,7 +41,7 @@ function pago(c: Contexto, p: Record<string, unknown>): Pago {
 
 /** GET /admin/sistema/clientes/:codigo/pendientes — lo que el cliente tiene para cobrar. */
 export function pendientesCliente(d: Deps, admin: string, codigo: string) {
-  const c = contexto(d, admin)
+  const c = lectura(d, admin)
   const cliente = c.leer.cliente(codigo)
   if (!cliente) throw new HttpError(404, `No existe el cliente ${JSON.stringify(codigo)}`)
   return c.leer.pendientes('C', String(cliente.CLI_CODIGO))

@@ -6,7 +6,7 @@ import type { Fila } from '../../dbf/tabla.ts'
 import { HttpError } from '../../http.ts'
 import { aLaVenta, plano } from '../../sistema/consultas.ts'
 import type { Deps } from '../deps.ts'
-import { contexto, ejecutar, numero, texto, type Contexto } from './comun.ts'
+import { contexto, ejecutar, numero, texto, type Contexto, lectura, type Lectura } from './comun.ts'
 import { cuentaProveedor } from './lecturas.ts'
 
 const IVAS = [0, 10.5, 21, 27]
@@ -25,8 +25,8 @@ function ficha(a: Fila) {
 
 const costosDe = (a: Fila): Costos => ({ costo: a.AR_COST as number, margenes: [a.AR_GANA as number, a.AR_GAN1 as number, a.AR_GAN2 as number], iva: a.AR_IVA_ as number })
 
-function articulo(c: Contexto, codigo: string) {
-  const a = c.leer.articulo(c.e.terminal.sucursal, codigo)
+function articulo(c: Lectura, codigo: string) {
+  const a = c.leer.articulo(c.sucursal, codigo)
   if (!a) throw new HttpError(404, `No existe el artículo ${codigo}`)
   return a
 }
@@ -79,13 +79,13 @@ const PAGINA = 100
  * `estado`: activos (por defecto) o todos. El precio es la lista 1 con IVA, en dólares.
  */
 export function catalogoDelSistema(d: Deps, admin: string, query: URLSearchParams) {
-  const c = contexto(d, admin)
+  const c = lectura(d, admin)
   const palabras = plano(query.get('q') ?? '').split(/\s+/).filter(Boolean)
   const filtroNum = (k: string) => (query.get(k) ? Number(query.get(k)) : null)
   const rubro = filtroNum('rubro')
   const subrubro = filtroNum('subrubro')
   const todos = query.get('estado') === 'todos'
-  const r = c.leer.articulosDe(c.e.terminal.sucursal, (a) =>
+  const r = c.leer.articulosDe(c.sucursal, (a) =>
     (todos || a.AR_ACTIVO === 'S') &&
     (rubro === null || num(a.AR_RUBR) === rubro) &&
     (subrubro === null || num(a.AR_SUBR) === subrubro) &&
@@ -103,7 +103,7 @@ export function catalogoDelSistema(d: Deps, admin: string, query: URLSearchParam
 
 /** GET /admin/sistema/articulos/:codigo — la ficha completa. */
 export function articuloDelSistema(d: Deps, admin: string, codigo: string) {
-  return ficha(articulo(contexto(d, admin), codigo))
+  return ficha(articulo(lectura(d, admin), codigo))
 }
 
 /**
@@ -115,7 +115,7 @@ export async function altaArticuloEnSistema(d: Deps, admin: string, body: Record
   for (const k of ['descripcion', 'rubro', 'subrubro', 'costo', 'iva']) if (body[k] === undefined) throw new HttpError(400, `Falta ${k}`)
   const f = leerFicha(c, body)
   const costos = leerCostos(body)!
-  const sucursal = c.e.terminal.sucursal
+  const sucursal = c.sucursal
   const { contadores } = await ejecutar(c, () => planAltaArticulo({ sucursal, ficha: f as Parameters<typeof planAltaArticulo>[0]['ficha'], costos }))
   return { codigo: String(contadores.codigo), ...precios(costos) }
 }
@@ -126,7 +126,7 @@ export async function cambioArticuloEnSistema(d: Deps, admin: string, codigo: st
   const a = articulo(c, codigo)
   const f = leerFicha(c, body, a)
   const costos = leerCostos(body, costosDe(a))
-  await ejecutar(c, () => planCambioArticulo({ sucursal: c.e.terminal.sucursal, codigo: String(a.AR_CODI) }, f, costos))
+  await ejecutar(c, () => planCambioArticulo({ sucursal: c.sucursal, codigo: String(a.AR_CODI) }, f, costos))
   return ficha(articulo(c, codigo))
 }
 
@@ -149,7 +149,7 @@ export async function actualizarPreciosEnSistema(d: Deps, admin: string, body: R
     if (!p) throw new HttpError(404, `No existe el proveedor ${proveedor}`)
     cuenta = cuentaProveedor(p)
   }
-  const sucursal = c.e.terminal.sucursal
+  const sucursal = c.sucursal
   const elegidos = c.leer.articulosDe(sucursal, (a) =>
     (a.AR_COST as number) > 0 && (cuenta === undefined || a.AR_PROV === cuenta) && (rubro === undefined || num(a.AR_RUBR) === rubro) && (subrubro === undefined || num(a.AR_SUBR) === subrubro))
   const cambios = elegidos.map((a) => {

@@ -7,7 +7,7 @@ import { hoy } from '../../fechas.ts'
 import { aLaVenta } from '../../sistema/consultas.ts'
 import { HttpError } from '../../http.ts'
 import type { Deps } from '../deps.ts'
-import { contexto, ejecutar, numero, texto, type Contexto } from './comun.ts'
+import { contexto, ejecutar, numero, texto, type Contexto, lectura, type Lectura } from './comun.ts'
 
 /**
  * POST /admin/sistema/caja — body: { concepto (COD_NUMERO), importe?, mayor?, observacion, comentario?, gasto? }
@@ -35,7 +35,7 @@ const TOTALES = ['SC_ENTRADA', 'SC_SALIDA_', 'SC_ENTTAR', 'SC_SALTAR', 'SC_ENTDO
 const totalesDe = (f: Fila) => Object.fromEntries(TOTALES.map((k) => [k, f[k] as number])) as TotalesCaja
 
 /** Lo que quedaría al cerrar hoy la caja abierta: desde cuándo está abierta, sus movimientos y los saldos. */
-function cierre(c: Contexto) {
+function cierre(c: Lectura) {
   const dia = hoy()
   if (c.leer.cajaCerrada(dia)) throw new HttpError(409, 'La caja de hoy ya está cerrada')
   const { cerrada, abierta } = c.leer.cajas()
@@ -52,7 +52,7 @@ function cierre(c: Contexto) {
 
 /** GET /admin/sistema/caja/cierre — cómo quedaría el cierre de hoy (sin grabar). */
 export function cierreCajaPrevio(d: Deps, admin: string) {
-  const x = cierre(contexto(d, admin))
+  const x = cierre(lectura(d, admin))
   return { numero: x.numero, desde: x.desde, hasta: x.dia, movimientos: x.movimientos, saldos: saldos(x.totales), anteriores: x.anteriores }
 }
 
@@ -69,15 +69,15 @@ export async function cierreCajaEnSistema(d: Deps, admin: string) {
 
 /** GET /admin/sistema/articulos?q= — artículos de la sucursal por código o descripción (todas las palabras). */
 export function articulosDelSistema(d: Deps, admin: string, q: string) {
-  const c = contexto(d, admin)
-  return c.leer.buscarArticulos(c.e.terminal.sucursal, q).map((a) => ({
+  const c = lectura(d, admin)
+  return c.leer.buscarArticulos(c.sucursal, q).map((a) => ({
     codigo: String(a.AR_CODI).trim(), descripcion: a.AR_DESC, stock: a.AR_CANT, iva: a.AR_IVA_, activo: a.AR_ACTIVO === 'S', venta: aLaVenta(a),
   }))
 }
 
 /** GET /admin/sistema/maestros — lo que el panel necesita para armar los pedidos: códigos y nombres del sistema. */
 export function maestrosDelSistema(d: Deps, admin: string) {
-  const l = contexto(d, admin).leer
+  const l = lectura(d, admin).leer
   return {
     conceptosCaja: l.conceptosCaja().map((x) => ({ numero: x.COD_NUMERO, nombre: x.COD_DESCRI, ingegr: x.COD_INGEGR })),
     gastos: l.gastos().map((x) => ({ codigo: x.GA_CODIGO, nombre: x.GA_NOMBRE })),

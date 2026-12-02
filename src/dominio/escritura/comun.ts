@@ -21,12 +21,21 @@ export type Escritura = { escritor: Escritor; terminal: Terminal; sistema: Siste
  */
 export const USUARIO_SISTEMA = 'API'
 
-/** Lo que necesita cada operación: la escritura y las lecturas de su carpeta. */
-export type Contexto = { e: Escritura; leer: Lecturas; admin: string }
+/**
+ * Lo que necesita una consulta del panel: las lecturas de la carpeta del sistema y la sucursal. Anda en cualquier
+ * instalación, escriba o no (la réplica de la nube, con el local apagado, solo lee).
+ */
+export type Lectura = { leer: Lecturas; sucursal: string; admin: string }
+/** Lo que necesita una operación que graba: además, la escritura (y se lee la carpeta en la que escribe). */
+export type Contexto = Lectura & { e: Escritura }
+
+export function lectura(d: Deps, admin: string): Lectura {
+  return { leer: new Lecturas(d.lectura.sistema), sucursal: d.lectura.sucursal, admin }
+}
 
 export function contexto(d: Deps, admin: string): Contexto {
   if (!d.escritura) throw new HttpError(503, 'Esta instalación no escribe en el sistema (falta "escritura" en config.json)')
-  return { e: d.escritura, leer: new Lecturas(d.escritura.sistema), admin }
+  return { ...lectura(d, admin), e: d.escritura }
 }
 
 /** Arma el plan (sus validaciones son errores del pedido) y lo ejecuta (un rechazo del sistema es un conflicto). */

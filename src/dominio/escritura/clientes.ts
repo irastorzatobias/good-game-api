@@ -48,7 +48,7 @@ export function clienteDelSistema(d: Deps, admin: string, codigo: string) {
  */
 export async function altaClienteEnSistema(d: Deps, admin: string, body: Record<string, unknown>) {
   const c = contexto(d, admin)
-  const sucursal = c.e.terminal.sucursal
+  const sucursal = c.sucursal
   const f = ficha(c, body)
   const { contadores } = await ejecutar(c, () => planAltaCliente(f, sucursal))
   return { codigo: formatear(contadores.codigo, { base: 10, largo: 6, relleno: ' ', prefijo: sucursal }), nombre: f.nombre?.trim().toUpperCase() }

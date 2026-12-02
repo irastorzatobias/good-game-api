@@ -5,7 +5,7 @@ import { ahora } from '../../fechas.ts'
 import { HttpError } from '../../http.ts'
 import { plano } from '../../sistema/consultas.ts'
 import type { Deps } from '../deps.ts'
-import { contexto, ejecutar, fecha, hora, lista, numero, objeto, texto } from './comun.ts'
+import { contexto, ejecutar, fecha, hora, lista, numero, objeto, texto, lectura } from './comun.ts'
 
 /** Estados de una orden en ord_repa, con su nombre. */
 export const ESTADOS_ORDEN: Record<string, string> = { DD: 'En depósito', XX: 'En reparación', RR: 'Reparada', EE: 'Entregada', AA: 'Anulada' }
@@ -52,7 +52,7 @@ export function buscarOrdenes(d: Deps, admin: string, q: string, estado: string)
 
 /** GET /admin/sistema/clientes/:codigo/equipos — los equipos del cliente, para ingresar una orden sobre uno. */
 export function equiposCliente(d: Deps, admin: string, codigo: string) {
-  const c = contexto(d, admin)
+  const c = lectura(d, admin)
   const cliente = c.leer.cliente(codigo)
   if (!cliente) throw new HttpError(404, `No existe el cliente ${JSON.stringify(codigo)}`)
   const modelos = new Map(c.leer.modelos().map((m) => [m.codigo, m]))
@@ -148,7 +148,7 @@ export async function materialesOrdenEnSistema(d: Deps, admin: string, numero_: 
   const orden = c.leer.orden(numero_)
   if (!orden) throw new HttpError(404, `No existe la orden ${numero_}`)
   if (['EE', 'AA'].includes(String(orden.OR_ESTADO_))) throw new HttpError(409, `La orden ${numero_} ya está cerrada (${orden.OR_ESTADO_})`)
-  const sucursal = c.e.terminal.sucursal
+  const sucursal = c.sucursal
   const materiales: Material[] = lista(body, 'materiales').map((m) => {
     const codigo = texto(m, 'articulo').trim()
     const a = c.leer.articulo(sucursal, codigo)

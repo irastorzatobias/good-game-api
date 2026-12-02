@@ -8,6 +8,9 @@ export const TABLAS = ['clientes', 'articulo', 'docum', 'doccuer', 'doctexto', '
   'ord_repa', 'equipos', 'producto', 'tecnicos', 'ord_status', 'ord_fact', 'or_mater'] as const
 export type NombreTabla = (typeof TABLAS)[number]
 
+/** Tablas que no se copian fuera del local (las claves de los usuarios de sistema.exe). */
+const NO_SALEN = new Set(['password'])
+
 export class SistemaOcupado extends Error {}
 
 /**
@@ -59,9 +62,12 @@ export class Sistema {
     return tabla
   }
 
-  /** El archivo de cada tabla que lee la API (para la réplica en la nube). */
-  rutas(): { tabla: NombreTabla; ruta: string }[] {
-    return TABLAS.map((tabla) => ({ tabla, ruta: this.archivos.get(tabla)! }))
+  /**
+   * El archivo de cada tabla de la carpeta, para la réplica en la nube: todas (la réplica atiende las mismas consultas
+   * que el local, y cada una lee las suyas), menos las claves de los usuarios del sistema, que nunca salen del local.
+   */
+  rutas(): { tabla: string; ruta: string }[] {
+    return [...this.archivos].filter(([tabla]) => !NO_SALEN.has(tabla)).map(([tabla, ruta]) => ({ tabla, ruta }))
   }
 
   private leer(nombre: string): Tabla {

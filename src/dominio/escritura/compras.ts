@@ -21,13 +21,13 @@ function tasa(v: number, donde: string) {
 
 function renglon(c: Contexto, r: Record<string, unknown>): RenglonCompra {
   const codigo = texto(r, 'articulo')
-  const a = c.leer.articulo(c.e.terminal.sucursal, codigo)
+  const a = c.leer.articulo(c.sucursal, codigo)
   if (!a) throw new HttpError(404, `No existe el artículo ${codigo}`)
   const cantidad = numero(r, 'cantidad')
   if (!Number.isInteger(cantidad) || cantidad < 1) throw new HttpError(400, `Cantidad inválida para ${codigo}`)
   const precio = numero(r, 'precio')
   if (!(precio > 0)) throw new HttpError(400, `Precio inválido para ${codigo}`)
-  return { articulo: c.e.terminal.sucursal + String(a.AR_CODI).trim().padStart(6), cantidad, precio, tasa: tasa(numero(r, 'iva', true) ?? (a.AR_IVA_ as number), codigo) }
+  return { articulo: c.sucursal + String(a.AR_CODI).trim().padStart(6), cantidad, precio, tasa: tasa(numero(r, 'iva', true) ?? (a.AR_IVA_ as number), codigo) }
 }
 
 /** "A", 3, 1234 → "A000300001234". */

@@ -31,7 +31,7 @@ export async function saldoAnteriorEnSistema(d: Deps, admin: string, body: Recor
   if (dia > hoy()) throw new HttpError(400, 'La fecha no puede ser posterior a hoy')
   const importe = numero(body, 'importe')
   await ejecutar(c, () => planSaldoAnterior({
-    clipro, cuenta, fecha: dia, ahora: ahora(), importe, observacion: texto(body, 'observacion'), sucursal: c.e.terminal.sucursal,
+    clipro, cuenta, fecha: dia, ahora: ahora(), importe, observacion: texto(body, 'observacion'), sucursal: c.sucursal,
   }))
   return { cuenta, nombre, importe, fecha: dia }
 }

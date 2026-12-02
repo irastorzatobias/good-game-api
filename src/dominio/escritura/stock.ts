@@ -10,7 +10,7 @@ import { contexto, ejecutar, hora, numero, texto } from './comun.ts'
 /** POST /admin/sistema/ajustes-stock — body: { articulo (AR_CODI), cantidad (con signo), concepto } */
 export async function ajusteStockEnSistema(d: Deps, admin: string, body: Record<string, unknown>) {
   const c = contexto(d, admin)
-  const sucursal = c.e.terminal.sucursal
+  const sucursal = c.sucursal
   const codigo = texto(body, 'articulo').trim()
   const articulo = c.leer.articulo(sucursal, codigo)
   if (!articulo) throw new HttpError(404, `No existe el artículo ${codigo} en la sucursal ${sucursal}`)

@@ -4,14 +4,14 @@ import { planAnularAjusteStock, planAnularNotaDeVenta } from '../../acciones/anu
 import { hoy, sumarDias } from '../../fechas.ts'
 import { HttpError } from '../../http.ts'
 import type { Deps } from '../deps.ts'
-import { contexto, ejecutar } from './comun.ts'
+import { contexto, ejecutar, lectura } from './comun.ts'
 
 /** Hasta cuándo atrás se listan (sistema.exe deja anular cualquiera; en el panel, lo reciente). */
 const DIAS = 60
 
 /** GET /admin/sistema/notas-venta/anulables — las NV de los últimos días que todavía se pueden anular. */
 export function notasDeVentaAnulables(d: Deps, admin: string) {
-  const c = contexto(d, admin)
+  const c = lectura(d, admin)
   const nvs = c.leer.notasDeVentaAnulables(sumarDias(hoy(), -DIAS))
   const clientes = c.leer.clientes(new Set(nvs.map((n) => String(n.DOC_CUENTA))))
   return nvs
@@ -36,7 +36,7 @@ export async function anularNotaDeVentaEnSistema(d: Deps, admin: string, numero:
 /** GET /admin/sistema/ajustes-stock — los ajustes de los últimos días, con el artículo. */
 export function ajustesStockRecientes(d: Deps, admin: string) {
   const c = contexto(d, admin)
-  const sucursal = c.e.terminal.sucursal
+  const sucursal = c.sucursal
   const ajustes = c.leer.ajustesStock(sumarDias(hoy(), -DIAS)).filter((a) => a.AS_SUCURSA === sucursal)
   const codigos = new Set(ajustes.map((a) => String(a.AS_ARTICUL).slice(1).trim()))
   const articulos = new Map(c.leer.articulosDe(sucursal, (a) => codigos.has(String(a.AR_CODI).trim())).map((a) => [String(a.AR_CODI).trim(), a]))

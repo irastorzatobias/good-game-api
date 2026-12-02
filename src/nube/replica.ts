@@ -57,14 +57,24 @@ export class SubidaReplica {
     for (const f of this.fuentes) {
       const ruta = f.ruta()
       try {
-        const st = statSync(ruta)
-        const firma = `${st.mtimeMs}:${st.size}`
         const previa = this.ultimas.get(f.nombre)
-        if (previa?.firma === firma && f.nombre !== 'app.db') {
-          archivos[f.nombre] = { tam: previa.tam, bloques: previa.bloques }
+        let firma: string
+        let datos: Buffer
+        try {
+          const st = statSync(ruta)
+          firma = `${st.mtimeMs}:${st.size}`
+          if (previa?.firma === firma && f.nombre !== 'app.db') {
+            archivos[f.nombre] = { tam: previa.tam, bloques: previa.bloques }
+            continue
+          }
+          datos = await readFile(ruta)
+        } catch (e) {
+          // Una tabla abierta en exclusivo (un reindexado) no corta la pasada: queda la última versión que se subió.
+          if (f.nombre === 'app.db' || f.nombre === 'contenido.json') throw e
+          if (previa) archivos[f.nombre] = { tam: previa.tam, bloques: previa.bloques }
+          else console.error(`Réplica en la nube: no se pudo leer ${f.nombre} (${(e as Error).message})`)
           continue
         }
-        const datos = await readFile(ruta)
         const bloques = partir(datos)
         const nuevos = bloques.filter((b) => !arriba.has(b.hash))
         for (let i = 0; i < nuevos.length; i += EN_PARALELO) {

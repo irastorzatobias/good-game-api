@@ -7,11 +7,11 @@ import { CLAVE_DOC, formatear } from '../../escritor/plan.ts'
 import { hoy } from '../../fechas.ts'
 import { HttpError } from '../../http.ts'
 import type { Deps } from '../deps.ts'
-import { contexto, ejecutar, fecha, lista, numero, texto, type Contexto, USUARIO_SISTEMA } from './comun.ts'
+import { contexto, ejecutar, fecha, lista, numero, texto, type Contexto, USUARIO_SISTEMA, lectura, type Lectura } from './comun.ts'
 import { aplicar } from './cuentaCorriente.ts'
 import { cuentaProveedor } from './lecturas.ts'
 
-export function proveedor(c: Contexto, cuenta: string) {
+export function proveedor(c: Lectura, cuenta: string) {
   const p = c.leer.proveedor(cuenta)
   if (!p) throw new HttpError(404, `No existe el proveedor ${JSON.stringify(cuenta)}`)
   return { fila: p, cuenta: cuentaProveedor(p) }
@@ -77,7 +77,7 @@ function fichaProveedor(c: Contexto, body: Record<string, unknown>): FichaProvee
 
 /** GET /admin/sistema/proveedores/:cuenta — la ficha del proveedor. */
 export function proveedorDelSistema(d: Deps, admin: string, cuenta: string) {
-  const { fila: p, cuenta: cta } = proveedor(contexto(d, admin), cuenta)
+  const { fila: p, cuenta: cta } = proveedor(lectura(d, admin), cuenta)
   return {
     cuenta: cta, nombre: p.PR_NOMBRE, fantasia: p.PR_FANTAS, direccion: p.PR_DIRECC, barrio: p.PR_BARRIO, telefono: p.PR_TELEFO, email: p.PR_E_MAIL,
     tipoIva: p.PR_CODIVA || null, cuit: p.PR_CUIT__, condicionIb: p.PR_COND_IB || null, ingresosBrutos: p.PR_INGB,
@@ -94,7 +94,7 @@ export async function altaProveedorEnSistema(d: Deps, admin: string, body: Recor
   const f = fichaProveedor(c, body)
   const cuit = f.cuit?.replace(/\D/g, '')
   if (cuit && c.leer.proveedores().some((p) => p.PR_CUIT__ === cuit)) throw new HttpError(409, `Ya hay un proveedor con el CUIT ${cuit}`)
-  const sucursal = c.e.terminal.sucursal
+  const sucursal = c.sucursal
   const { contadores } = await ejecutar(c, () => planAltaProveedor(f, sucursal))
   return { cuenta: sucursal + String(contadores.codigo).padStart(6), nombre: f.nombre?.trim().toUpperCase() }
 }
@@ -110,18 +110,18 @@ export async function cambioProveedorEnSistema(d: Deps, admin: string, cuenta: s
 
 /** GET /admin/sistema/proveedores — los proveedores con su cuenta en el sistema. */
 export function proveedoresDelSistema(d: Deps, admin: string) {
-  return contexto(d, admin).leer.proveedores().map((p) => ({ cuenta: p.cuenta, nombre: p.PR_NOMBRE, cuit: p.PR_CUIT__ }))
+  return lectura(d, admin).leer.proveedores().map((p) => ({ cuenta: p.cuenta, nombre: p.PR_NOMBRE, cuit: p.PR_CUIT__ }))
 }
 
 /** GET /admin/sistema/proveedores/:cuenta/pendientes — lo que se le debe al proveedor. */
 export function pendientesProveedor(d: Deps, admin: string, cuenta: string) {
-  const c = contexto(d, admin)
+  const c = lectura(d, admin)
   return c.leer.pendientes('P', proveedor(c, cuenta).cuenta)
 }
 
 /** GET /admin/sistema/cheques-en-cartera — cheques de terceros que se pueden entregar. */
 export function chequesEnCartera(d: Deps, admin: string) {
-  return contexto(d, admin).leer.chequesEnCartera().map((ch) => ({
+  return lectura(d, admin).leer.chequesEnCartera().map((ch) => ({
     clave: ch.CH_CLAVE_, banco: ch.CH_BANCO, plaza: ch.CH_PLAZA, numero: ch.CH_NUMER, fecha: ch.CH_FECCH, importe: ch.CH_IMPOR,
     cliente: ch.CH_NOMBR, titular: ch.CH_NOM_T, recibo: ch.CH_RECIB,
   }))

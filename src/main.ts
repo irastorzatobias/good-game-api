@@ -83,7 +83,8 @@ function abrir(cfg: Config = leerConfig(), enLaNube: ConfigNube | null = cfg.nub
     }
     : null
   if (escritura) console.log(`Escribe en el sistema de ${cfg.escritura} (terminal ${escritura.terminal.machin}${cfg.wine ? ', con wine' : ''}).`)
-  return { tablas, sistema, pdfs, app, contenido: new ArchivoContenido(cfg.contenido), escritura, enLaNube, puerto: cfg.puerto, backups: cfg.backups,
+  const lectura = escritura ? { sistema: escritura.sistema, sucursal: escritura.terminal.sucursal } : { sistema: tablas, sucursal: cfg.sucursal }
+  return { tablas, sistema, pdfs, app, contenido: new ArchivoContenido(cfg.contenido), escritura, enLaNube, lectura, puerto: cfg.puerto, backups: cfg.backups,
     nube: cfg.nube && new Nube(cfg.nube), replica: cfg.nube?.replica ? new SubidaReplica(cfg.nube, tablas, app, cfg.contenido) : null }
 }
 

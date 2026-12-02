@@ -240,7 +240,8 @@ async function delCliente(copia: Copia, metodo: string, path: string, body: Reco
   throw apagado('esto se puede hacer cuando vuelva.')
 }
 
-// ---- Panel del local: buscar clientes y dar, cambiar o quitar cuentas (src/dominio/admin.ts)
+// ---- Panel del local: buscar clientes, dar, cambiar o quitar cuentas (src/dominio/admin.ts) y dejar en espera lo
+// que graba en el sistema
 
 async function delPanel(copia: Copia, metodo: string, path: string, query: URLSearchParams, body: Record<string, any>, usuario: string) {
   const panel = await copia.leer<{ conCuenta: number; clientes: FilaPanel[] }>('admin/clientes')
@@ -291,6 +292,12 @@ async function delPanel(copia: Copia, metodo: string, path: string, query: URLSe
     await copia.guardar('admin/clientes', panel)
     await copia.anotar({ tipo: 'pedido', metodo, path, body, usuario })
     return metodo === 'POST' ? { cuenta: fila.cuenta, nueva: !habia } : { cuenta: null }
+  }
+  // Lo que graba en el sistema (ventas, cobros, órdenes, compras…) queda en espera: al volver, la API lo carga con la
+  // hora en que se hizo (src/nube/pendientes.ts) y queda en Actividad; si ya no corresponde, ahí queda el error.
+  if (metodo !== 'GET' && path.startsWith('/admin/sistema/')) {
+    await copia.anotar({ tipo: 'pedido', metodo, path, body, usuario })
+    return json(202, { pendiente: true })
   }
   throw apagado('esto se puede hacer cuando vuelva.')
 }

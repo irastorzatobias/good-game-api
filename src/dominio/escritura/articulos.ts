@@ -135,7 +135,8 @@ export async function cambioArticuloEnSistema(d: Deps, admin: string, codigo: st
  * subrubro?, previa? }. Al menos un filtro; solo artículos con costo. Con `previa`, devuelve lo que cambiaría sin grabar.
  */
 export async function actualizarPreciosEnSistema(d: Deps, admin: string, body: Record<string, unknown>) {
-  const c = contexto(d, admin)
+  // Se lee como cualquier consulta: la vista previa anda también en la réplica de la nube, con el local apagado.
+  const c = lectura(d, admin)
   const porcentaje = numero(body, 'porcentaje')
   if (!porcentaje || porcentaje <= -100) throw new HttpError(400, 'porcentaje tiene que ser distinto de cero y mayor que -100')
   const proveedor = texto(body, 'proveedor', true)
@@ -160,6 +161,6 @@ export async function actualizarPreciosEnSistema(d: Deps, admin: string, body: R
   if (body.previa === true) return { articulos: lista.length, lista }
   if (!cambios.length) throw new HttpError(409, 'Ningún artículo con costo cumple el filtro')
   if (cambios.length > MAX_PRECIOS) throw new HttpError(409, `Son ${cambios.length} artículos: se actualizan de a ${MAX_PRECIOS} (achicá el filtro con el subrubro)`)
-  await ejecutar(c, () => planActualizarPrecios(cambios))
+  await ejecutar(contexto(d, admin), () => planActualizarPrecios(cambios))
   return { articulos: lista.length, lista }
 }

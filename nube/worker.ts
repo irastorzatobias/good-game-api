@@ -1,8 +1,8 @@
 // Worker de Cloudflare delante de la API del local.
 //
 // Con el local prendido no hace nada: pasa cada pedido a la API (por el túnel) y devuelve su respuesta. Si el túnel
-// no responde (PC apagada, sin internet, API caída), atiende con la última copia y anota los cambios para el local
-// (sinLocal.ts). Cada respuesta de la copia lleva "X-GG-Respaldo: <fecha de la copia>": la app lo avisa.
+// no responde (PC apagada, sin internet, API caída), las lecturas y las vistas previas las contesta la réplica, y lo
+// demás la última copia, que anota los cambios para el local (sinLocal.ts). Cada respuesta de la copia lleva "X-GG-Respaldo: <fecha de la copia>": la app lo avisa.
 //
 // /_nube/… es solo para la API del local (clave compartida): subir y borrar piezas de la copia, leer lo anotado
 // (_pendientes) y listar todo (_lista).
@@ -35,9 +35,9 @@ export default {
     } catch {
       // sin respuesta: igual que el local apagado
     }
-    if (req.method === 'GET') {
+    if (req.method === 'GET' || soloLee(url.pathname, cuerpo)) {
       // Un error de la réplica nunca corta el pedido: lo atiende la copia.
-      const r = await deLaReplica(req, env, ctx).catch((e) => (console.error(`Réplica: ${(e as Error).stack ?? e}`), null))
+      const r = await deLaReplica(req, cuerpo, env, ctx).catch((e) => (console.error(`Réplica: ${(e as Error).stack ?? e}`), null))
       if (r) return r
     }
     return sinLocal(new Request(req.url, { method: req.method, headers: req.headers, body: cuerpo }), env, url)
@@ -45,12 +45,26 @@ export default {
 }
 
 /**
- * Una lectura que atiende la réplica, o null si no puede (no arrancó a tiempo, falló o no conoce la sesión: una
+ * Los pedidos que no graban aunque no sean GET (las vistas previas, src/rutas.ts): sin el local los contesta la
+ * réplica, como una lectura, para que el panel pueda armar la venta o ver qué cambia antes de dejarla en espera.
+ */
+function soloLee(path: string, cuerpo: ArrayBuffer | null) {
+  if (path === '/admin/sistema/notas-venta/previa') return true
+  if (path !== '/admin/sistema/precios' || !cuerpo) return false
+  try {
+    return JSON.parse(new TextDecoder().decode(cuerpo))?.previa === true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Una lectura (o una vista previa) que atiende la réplica, o null si no puede (no arrancó a tiempo, falló o no conoce la sesión: una
  * sesión abierta con el local apagado solo la conoce la copia).
  */
-async function deLaReplica(req: Request, env: Env, ctx: ExecutionContext): Promise<Response | null> {
+async function deLaReplica(req: Request, cuerpo: ArrayBuffer | null, env: Env, ctx: ExecutionContext): Promise<Response | null> {
   if (!env.REPLICA) return null
-  const pedido = getContainer(env.REPLICA, 'principal').fetch(new Request(req.url, { method: 'GET', headers: req.headers }))
+  const pedido = getContainer(env.REPLICA, 'principal').fetch(new Request(req.url, { method: req.method, headers: req.headers, body: cuerpo }))
   ctx.waitUntil(pedido.catch(() => undefined))
   const res = await Promise.race([
     pedido.catch((e) => (console.error(`Réplica: ${(e as Error).message}`), null)),

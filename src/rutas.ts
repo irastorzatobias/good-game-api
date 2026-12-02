@@ -138,6 +138,7 @@ export const rutas = (d: Deps): Ruta[] => {
   // Ventas
   r('POST', /^\/admin\/sistema\/notas-venta$/, ({ admin, body }) => notaDeVentaEnSistema(d, admin, body), 'admin', 
     ({ body }, x) => frase('Nota de venta', x?.comprobante, 'a', cli(body.cuenta) || 'consumidor final', x?.renglones && `(${x.renglones} ${x.renglones === 1 ? 'renglón' : 'renglones'})`, body.lista && `con la lista ${body.lista}`)),
+  // Un POST que no graba (vista previa): agregarlo a soloLee (nube/worker.ts), o sin el local quedaría en espera.
   r('POST', /^\/admin\/sistema\/notas-venta\/previa$/, ({ body }) => previaVenta(d, body), 'admin', false),
   r('GET', /^\/admin\/sistema\/notas-venta\/anulables$/, ({ admin }) => notasDeVentaAnulables(d, admin), 'admin'),
   r('POST', /^\/admin\/sistema\/notas-venta\/([A-Z0-9]+)\/anulacion$/, ({ admin, params: [n] }) => anularNotaDeVentaEnSistema(d, admin, n), 'admin', 

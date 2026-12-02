@@ -33,16 +33,14 @@ export type EntradaNv = {
   dolar: number // cotización vigente
   observacion?: string
   bonificacion?: number // % sobre el total (DOC_PORBON)
-  /** Estado con el que nace. Solo lo usa la NV (nace pagada); el PR nace siempre sin pagar. */
-  pagado?: boolean
   terminal: { machin: string; maquin: number; sucursal: string } // la máquina que la registra (config.DBF: CFG_MAQUIN)
   renglones: RenglonNv[]
 }
 
 /** Los tipos de venta que comparten el grabado de REGISTRAR_VENTAS sin tocar caja, stock ni AFIP. */
 const TIPO = {
-  NV: { tipdoc: 'NV', contador: 'N_NOTAVTA', accion: 'nota de venta', nacePagada: true },
-  PR: { tipdoc: 'PR', contador: 'N_PRESUP', accion: 'presupuesto', nacePagada: false },
+  NV: { tipdoc: 'NV', contador: 'N_NOTAVTA', accion: 'nota de venta' },
+  PR: { tipdoc: 'PR', contador: 'N_PRESUP', accion: 'presupuesto' },
 } as const
 
 const numeroNv = (pv: string): Formato => ({ base: 10, largo: 8, relleno: '0', prefijo: `X${pv}` })
@@ -127,7 +125,9 @@ export function planVenta(e: EntradaNv, tipo: keyof typeof TIPO): Plan {
       DOC_MACHIN: e.terminal.machin,
       DOC_USUARI: e.usuario,
       DOC_PORBON: e.bonificacion ?? 0,
-      DOC_PAGADO: t.nacePagada ? (e.pagado ?? true) : false,
+      // Nace sin facturar ni cobrar, como las del sistema (X0004-00035454 de Lucas, 2026-12-02); con .T. el sistema la da
+      // por cobrada: no aparece para facturar ni para anular.
+      DOC_PAGADO: false,
       DOC_MAQUIN: e.terminal.maquin,
       // Como las graba el sistema: el vendedor alineado a la derecha (los códigos de vendedor.dbf son "  5", " 10").
       DOC_VENDE: '  0',

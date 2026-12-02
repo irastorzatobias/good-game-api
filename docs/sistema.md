@@ -170,7 +170,7 @@ operación real hecha en sistema.exe, con la cuenta de prueba.
 
 | Acción | Uso 2026 | Qué escribe | Estado |
 |---|---|---|---|
-| Nota de venta (NV) | 1.735 (145 anuladas) | `docum`, `doccuer`, `doctexto`; `codemstr`, `numeros.N_NOTAVTA`. No toca caja, pagos ni stock. Editar = borrar y reescribir con la misma clave. | **Escribe.** Receta 95% idéntica a las NV reales; huella sobre copia OK (2026-11-27). Falta verla en sistema.exe y confirmar `DOC_PAGADO`. |
+| Nota de venta (NV) | 1.735 (145 anuladas) | `docum`, `doccuer`, `doctexto`; `codemstr`, `numeros.N_NOTAVTA`. No toca caja, pagos ni stock. Editar = borrar y reescribir con la misma clave. | **Escribe.** Receta 95% idéntica a las NV reales; huella sobre copia OK (2026-11-27). `DOC_PAGADO` .F. al nacer (confirmado con una NV del sistema, 2026-12-02). |
 | Presupuesto (PR) | 846 | Igual que la NV con `numeros.N_PRESUP`. | **Escribe.** Misma receta que la NV, con su contador. Backtest 95%. |
 | Factura contado (FE) / cta. cte. (FC) | 949 / 1.045 | `docum`, `doccuer`, `fe_cabecera`/`fe_cuerpo` (CAE de AFIP), `numeros.N_FE_FAC_A/B`, stock (`articulo.AR_CANT`), `caja` (concepto 1), `for_pago`, `mov_tarj`, `cheques`. | Pendiente. Lo más difícil: AFIP. |
 | Recibo de cobranza (RE) | 956 | `docum` RE, `recibos` (qué comprobantes cancela), `for_pago`, `caja` (concepto 2), `cheques`/`mov_tarj` según el medio. | **Escribe** (`acciones/recibo.ts`): efectivo, cheques, tarjetas, transferencias. Backtest 93%. Anularlo: pendiente de huella. |

@@ -94,6 +94,7 @@ export function planVenta(e: EntradaNv, tipo: keyof typeof TIPO): Plan {
         DCC_TASIVA: r.tasaIva,
         DCC_BONIFI: r.bonificacion ?? 0,
         DCC_MAQUIN: e.terminal.maquin,
+        DCC_ORDREP: false,
       },
     })
     if (r.texto) pasos.push({ tipo: 'alta', tabla: 'doctexto', fila: { DT_CLAVE__: clave, DT_RENGLON: String(i + 1), DT_DESCRIP: r.texto } })
@@ -114,6 +115,12 @@ export function planVenta(e: EntradaNv, tipo: keyof typeof TIPO): Plan {
       DOC_NETO_2: t2?.neto ?? 0,
       DOC_IVAIN2: t2?.iva ?? 0,
       DOC_TASIV2: t2?.tasa ?? 0,
+      // En cero, no en blanco: el sistema los graba así en toda NV y sus listados los suman.
+      DOC_IVARNI: 0,
+      DOC_IVARN2: 0,
+      DOC_P_PERC: 0,
+      DOC_PERCEP: 0,
+      DOC_NOGRAV: 0,
       DOC_PERIOD: e.fecha.slice(0, 7).replace('-', ''),
       DOC_CLAVE_: clave,
       DOC_OBSERV: e.observacion ?? '',
@@ -122,7 +129,8 @@ export function planVenta(e: EntradaNv, tipo: keyof typeof TIPO): Plan {
       DOC_PORBON: e.bonificacion ?? 0,
       DOC_PAGADO: t.nacePagada ? (e.pagado ?? true) : false,
       DOC_MAQUIN: e.terminal.maquin,
-      DOC_VENDE: '0',
+      // Como las graba el sistema: el vendedor alineado a la derecha (los códigos de vendedor.dbf son "  5", " 10").
+      DOC_VENDE: '  0',
       DOC_F_CAJA: { fecha: e.fecha },
       DOC_CUOTAS: e.lista,
       DOC_DOLAR_: e.dolar,

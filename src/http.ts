@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { SistemaOcupado } from './sistema/sistema.ts'
+import type { Traza } from './dominio/actividad.ts'
 
 export class HttpError extends Error {
   status: number
@@ -25,7 +26,8 @@ export class Archivo {
 /** Quién puede usar la ruta: cualquiera, un cliente con sesión o un administrador del local. */
 export type Acceso = 'publica' | 'cliente' | 'admin'
 export type Ctx = { cliente: string; admin: string; body: Record<string, unknown>; query: URLSearchParams; params: string[] }
-export type Ruta = { metodo: string; patron: RegExp; manejar: (c: Ctx) => unknown; acceso: Acceso }
+/** `traza`: cómo queda anotada en la actividad (obligatoria si no es GET; `false` si no cambia nada). */
+export type Ruta = { metodo: string; patron: RegExp; manejar: (c: Ctx) => unknown; acceso: Acceso; traza?: Traza | false }
 /** Resuelve el token de cada tipo de sesión (son tablas distintas: un token de cliente nunca es de admin). */
 type Buscar = (token: string) => string | undefined | Promise<string | undefined>
 /** Token → código de cliente o usuario del panel (en la réplica de la nube puede tener que buscarlo afuera). */

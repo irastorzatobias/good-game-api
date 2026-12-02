@@ -5,6 +5,8 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 // conFecha, "ahora" es ese momento.
 const reloj = new AsyncLocalStorage<number>()
 export const conFecha = <T>(ms: number, f: () => T) => reloj.run(ms, f)
+/** El momento simulado (ms) mientras se carga algo hecho con el local apagado; undefined si es ahora de verdad. */
+export const momentoSimulado = () => reloj.getStore()
 
 const local = () => {
   const t = reloj.getStore() ?? Date.now()

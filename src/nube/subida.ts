@@ -47,14 +47,18 @@ export class Nube {
     const clienteDe = clientesPorCarpeta(d)
     for (const { id, dato } of lista) {
       const p = descifrar(dato, this.cfg.clave)
-      // Queda en el historial (el panel lo muestra) con su resultado; uno que falla no frena a los demás.
-      const registro = { id, ...describir(d, p, clienteDe), hecho: fechaDePendiente(p), cargado: new Date().toISOString() }
+      // Cada pedido queda en la actividad al pasar por su ruta (dominio/actividad.ts). Uno que falla no frena a los
+      // demás; si falló antes de llegar a la ruta (el cliente ya no está), se anota acá.
       try {
         for (const carpeta of await aplicar(d, rutas, p, clienteDe)) this.subido.delete(carpeta)
-        d.app.registrarSinConexion({ ...registro, resultado: 'ok', detalle: null })
       } catch (e) {
         console.error(`Copia en la nube: no se cargó ${p.tipo === 'pedido' ? `${p.metodo} ${p.path}` : p.tipo} (${(e as Error).message})`)
-        d.app.registrarSinConexion({ ...registro, resultado: 'error', detalle: (e as Error).message })
+        if (p.tipo === 'pedido' && !(e as { anotado?: boolean }).anotado) {
+          const { accion, quien } = describir(d, rutas, p, clienteDe)
+          d.app.registrarActividad({
+            hecho: fechaDePendiente(p), cargado: new Date().toISOString(), quien, accion, resultado: 'error', detalle: (e as Error).message, datos: null,
+          })
+        }
       }
       await this.pedir('DELETE', id)
       // La sesión ya está en la base del local (y en el índice "sesiones" de la próxima subida).

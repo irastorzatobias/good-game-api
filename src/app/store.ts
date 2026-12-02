@@ -25,14 +25,17 @@ CREATE TABLE IF NOT EXISTS notas_items (nro INTEGER NOT NULL REFERENCES notas(nr
   precio REAL NOT NULL, tasa_iva REAL NOT NULL, bonif REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS notas_cliente ON notas(cliente);
 CREATE INDEX IF NOT EXISTS mensajes_orden ON mensajes(orden);
--- Lo hecho con el local apagado, al cargarse (src/nube/historial.ts): resultado 'ok' o 'error' (detalle, el motivo).
-CREATE TABLE IF NOT EXISTS sin_conexion (id TEXT PRIMARY KEY, tipo TEXT NOT NULL, accion TEXT NOT NULL, quien TEXT NOT NULL,
-  hecho TEXT NOT NULL, cargado TEXT NOT NULL, resultado TEXT NOT NULL, detalle TEXT);
+-- Todo lo que la app y el panel cambiaron (src/dominio/actividad.ts). cargado: cuándo entró, si fue con el local apagado.
+CREATE TABLE IF NOT EXISTS actividad (id INTEGER PRIMARY KEY, hecho TEXT NOT NULL, cargado TEXT, quien TEXT NOT NULL,
+  accion TEXT NOT NULL, resultado TEXT NOT NULL, detalle TEXT, datos TEXT);
+CREATE INDEX IF NOT EXISTS actividad_hecho ON actividad(hecho);
+-- La anterior (solo lo hecho sin conexión, y anotaba las entradas al panel): la reemplaza actividad.
+DROP TABLE IF EXISTS sin_conexion;
 CREATE TABLE IF NOT EXISTS verificadores (tabla TEXT NOT NULL, quien TEXT NOT NULL, hash TEXT NOT NULL, valor TEXT NOT NULL,
   PRIMARY KEY (tabla, quien));
 `
 
-export type SinConexion = { id: string; tipo: string; accion: string; quien: string; hecho: string; cargado: string; resultado: 'ok' | 'error'; detalle: string | null }
+import type { FiltroActividad, Hecho } from '../dominio/actividad.ts'
 export type Prefs = { foto: string | null; notificaciones: boolean; avisosServicio: boolean }
 export type Movimiento = { id: string; fecha: string; detalle: string; puntos: number }
 export type Cupon = { codigo: string; premio: string; fecha: string; vence: string }
@@ -97,15 +100,26 @@ export class AppStore {
     }
   }
 
-  // ---- Lo hecho con el local apagado (src/nube/historial.ts)
+  // ---- Actividad: todo lo que se cambió desde la app y el panel (src/dominio/actividad.ts)
 
-  registrarSinConexion(r: SinConexion) {
-    this.correr(`INSERT OR REPLACE INTO sin_conexion (id, tipo, accion, quien, hecho, cargado, resultado, detalle)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, r.id, r.tipo, r.accion, r.quien, r.hecho, r.cargado, r.resultado, r.detalle)
+  registrarActividad(h: Omit<Hecho, 'id'>) {
+    this.correr('INSERT INTO actividad (hecho, cargado, quien, accion, resultado, detalle, datos) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      h.hecho, h.cargado, h.quien, h.accion, h.resultado, h.detalle, h.datos)
   }
-  /** Lo último que se cargó primero. */
-  historialSinConexion(limite = 300) {
-    return this.todos('SELECT * FROM sin_conexion ORDER BY cargado DESC, hecho DESC LIMIT ?', limite) as SinConexion[]
+  /** Lo último primero, de a `limite`; `total` y `errores` son de todo lo que cumple el filtro. */
+  actividad(f: FiltroActividad, limite = 200) {
+    const donde: string[] = []
+    const p: (string | number)[] = []
+    // Las fechas del filtro son días del local; `hecho` está en UTC: se compara por el día en hora local.
+    if (f.desde) donde.push("date(hecho, 'localtime') >= ?"), p.push(f.desde)
+    if (f.hasta) donde.push("date(hecho, 'localtime') <= ?"), p.push(f.hasta)
+    if (f.q) donde.push('(quien LIKE ? OR accion LIKE ? OR detalle LIKE ?)'), p.push(...Array(3).fill(`%${f.q}%`))
+    if (f.resultado) donde.push('resultado = ?'), p.push(f.resultado)
+    if (f.origen) donde.push(f.origen === 'nube' ? 'cargado IS NOT NULL' : 'cargado IS NULL')
+    const w = donde.length ? `WHERE ${donde.join(' AND ')}` : ''
+    const cuenta = this.uno(`SELECT COUNT(*) AS total, SUM(resultado = 'error') AS errores FROM actividad ${w}`, ...p)!
+    const filas = this.todos(`SELECT * FROM actividad ${w} ORDER BY hecho DESC, id DESC LIMIT ? OFFSET ?`, ...p, limite, f.inicio) as Hecho[]
+    return { total: Number(cuenta.total), errores: Number(cuenta.errores ?? 0), filas }
   }
 
   /** Cierra la base (la réplica en la nube la reemplaza por una versión nueva). */

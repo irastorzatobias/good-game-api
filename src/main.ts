@@ -35,6 +35,7 @@ import { Nube } from './nube/subida.ts'
 import type { ConfigNube } from './nube/cliente.ts'
 import { SubidaReplica } from './nube/replica.ts'
 import { BajadaReplica } from './nube/bajada.ts'
+import { sesionesSinLocal } from './nube/sesionesSinLocal.ts'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 
@@ -137,7 +138,9 @@ function ejecutar(cfg?: Config, bajada?: { replica: BajadaReplica; base: string;
     console.log(`Dólar: ${d.sistema.cotizacion().DC_COTIZA} · artículos a la venta: ${d.sistema.articulosVenta().length}`)
   } else if (!comando) {
     const api = rutas(d)
-    servidor(api, { cliente: (t) => d.app.clienteDeSesion(t), admin: (t) => d.app.adminDeSesion(t) })
+    // En la réplica, también las sesiones abiertas con el local apagado (las anotó el Worker).
+    const sesiones = bajada ? sesionesSinLocal(d, bajada.nube) : { cliente: (t: string) => d.app.clienteDeSesion(t), admin: (t: string) => d.app.adminDeSesion(t) }
+    servidor(api, sesiones)
       .on('error', (e: NodeJS.ErrnoException) => {
         console.error(e.code === 'EADDRINUSE' ? `El puerto ${d.puerto} ya está en uso: ¿la API ya está corriendo (o como servicio)?` : e.message)
         esperarEnter()

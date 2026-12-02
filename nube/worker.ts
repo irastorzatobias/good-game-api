@@ -83,8 +83,9 @@ async function paraElLocal(req: Request, env: Env, clave: string) {
     }
   }
   if (req.method === 'GET' && clave === '_lista') return json(200, await listar(env, new URL(req.url).searchParams.get('prefijo') ?? undefined))
-  // La réplica: el contenedor baja el manifiesto y los bloques; el local, el manifiesto que dejó la vez anterior.
-  if (req.method === 'GET' && clave.startsWith('rep/') && !clave.includes('..')) {
+  // La réplica: el contenedor baja el manifiesto y los bloques (el local, el manifiesto que dejó la vez anterior) y
+  // busca las sesiones abiertas con el local apagado.
+  if (req.method === 'GET' && /^(rep|ses-off|adm-off)\//.test(clave) && !clave.includes('..')) {
     const o = await env.NUBE.get(clave)
     return o ? new Response(o.body) : json(404, { error: 'No existe' })
   }

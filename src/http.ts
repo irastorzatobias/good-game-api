@@ -27,7 +27,9 @@ export type Acceso = 'publica' | 'cliente' | 'admin'
 export type Ctx = { cliente: string; admin: string; body: Record<string, unknown>; query: URLSearchParams; params: string[] }
 export type Ruta = { metodo: string; patron: RegExp; manejar: (c: Ctx) => unknown; acceso: Acceso }
 /** Resuelve el token de cada tipo de sesión (son tablas distintas: un token de cliente nunca es de admin). */
-export type Sesiones = { cliente: (token: string) => string | undefined; admin: (token: string) => string | undefined }
+type Buscar = (token: string) => string | undefined | Promise<string | undefined>
+/** Token → código de cliente o usuario del panel (en la réplica de la nube puede tener que buscarlo afuera). */
+export type Sesiones = { cliente: Buscar; admin: Buscar }
 
 function enviar(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
@@ -75,8 +77,8 @@ export function servidor(rutas: Ruta[], sesiones: Sesiones) {
       if (hallada) {
         const { manejar, acceso } = hallada.ruta
         const token = req.headers.authorization?.replace(/^Bearer /, '') ?? ''
-        const cliente = token && acceso === 'cliente' ? sesiones.cliente(token) : undefined
-        const admin = token && acceso === 'admin' ? sesiones.admin(token) : undefined
+        const cliente = token && acceso === 'cliente' ? await sesiones.cliente(token) : undefined
+        const admin = token && acceso === 'admin' ? await sesiones.admin(token) : undefined
         if ((acceso === 'cliente' && !cliente) || (acceso === 'admin' && !admin)) throw new HttpError(401, 'Sesión inválida')
         const r = await manejar({ cliente: cliente ?? '', admin: admin ?? '', body: await leerBody(req), query: url.searchParams, params: hallada.params })
         if (r instanceof Archivo) return enviarArchivo(res, r)

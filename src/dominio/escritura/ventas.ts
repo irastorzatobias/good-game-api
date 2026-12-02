@@ -1,5 +1,5 @@
 // Nota de venta y presupuesto en el sistema desde la API. Los precios salen del sistema igual que en la app (lista del
-// cliente × dólar del día), nunca del pedido.
+// cliente, u otra que elige el mostrador, × dólar del día), nunca del pedido.
 
 import { planNotaDeVenta, planPresupuesto, type EntradaNv, type RenglonNv } from '../../acciones/notaDeVenta.ts'
 import type { Escritor } from '../../escritor/escritor.ts'
@@ -13,11 +13,15 @@ import { contexto, ejecutar, USUARIO_SISTEMA } from './comun.ts'
 
 /** Punto de venta de las NV del local: X0004-… (el 0002 es solo de Mariano). */
 const PUNTO_DE_VENTA = '0004'
+/** Listas de precios del sistema (AR_LIS1…AR_LIS4). */
+const LISTAS = 4
 
 export type PedidoNv = {
   cuenta: string
   usuario: string
   observacion?: string
+  /** La lista de precios; sin ella, la del cliente. */
+  lista?: number
   renglones: ({ articulo: string; cantidad: number } | { texto: string })[]
 }
 
@@ -33,8 +37,10 @@ function renglonesConPrecio(sistema: Consultas, lista: number, dolar: number, pe
     const a = venta.get(String(r.articulo).trim())
     if (!a) throw new HttpError(409, `El artículo ${r.articulo} no está a la venta`)
     if (!Number.isInteger(r.cantidad) || r.cantidad < 1) throw new HttpError(400, `Cantidad inválida para ${r.articulo}`)
+    const base = a[`AR_LIS${lista}`] as number
+    if (!(base > 0)) throw new HttpError(409, `${String(a.AR_DESC ?? r.articulo).trim()} no tiene precio en la lista ${lista}`)
     tasaIva = a.AR_IVA_ as number
-    return { articulo: cod(a.AR_CODI as string), cantidad: r.cantidad, precio: Math.round((a[`AR_LIS${lista}`] as number) * dolar), tasaIva }
+    return { articulo: cod(a.AR_CODI as string), cantidad: r.cantidad, precio: Math.round(base * dolar), tasaIva }
   })
 }
 
@@ -43,7 +49,7 @@ export function entradaNotaDeVenta(sistema: Consultas, terminal: Terminal, p: Pe
   const cliente = sistema.cliente(p.cuenta)
   if (!cliente) throw new HttpError(404, `No existe el cliente ${JSON.stringify(p.cuenta)} en el sistema`)
   if (!p.renglones.length) throw new HttpError(400, 'La nota de venta no tiene renglones')
-  const lista = Number(cliente.CLI_LISTA) || 1
+  const lista = p.lista ?? listaDe(cliente)
   const dolar = sistema.cotizacion().DC_COTIZA as number
   const renglones = renglonesConPrecio(sistema, lista, dolar, p.renglones)
   return {
@@ -73,8 +79,13 @@ export async function escribirNotaDeVenta(escritor: Escritor, entrada: EntradaNv
   return registrada(entrada, contadores)
 }
 
+const listaDe = (cliente: Record<string, unknown> | undefined) => Number(cliente?.CLI_LISTA) || 1
+
 function pedido(admin: string, body: Record<string, unknown>, observacion: string): PedidoNv {
+  const lista = body.lista === undefined || body.lista === null ? undefined : Number(body.lista)
+  if (lista !== undefined && !(Number.isInteger(lista) && lista >= 1 && lista <= LISTAS)) throw new HttpError(400, `La lista va de 1 a ${LISTAS}`)
   return {
+    lista,
     cuenta: String(body.cuenta ?? ''),
     usuario: USUARIO_SISTEMA,
     observacion: String(body.observacion ?? `${observacion} (${admin})`).slice(0, 25), // DOC_OBSERV es C(25)
@@ -83,24 +94,26 @@ function pedido(admin: string, body: Record<string, unknown>, observacion: strin
 }
 
 /**
- * POST /admin/sistema/notas-venta/previa — body: { cuenta?, renglones } como la NV, sin grabar nada: los precios que
- * tendría cada renglón y el total. Sin cliente, con la lista 1 (la de mostrador).
+ * POST /admin/sistema/notas-venta/previa — body: { cuenta?, lista?, renglones } como la NV, sin grabar nada: los
+ * precios que tendría cada renglón y el total. Sin lista, la del cliente (sin cliente, la 1, la de mostrador).
+ * `listaCliente`: la que tiene el cliente, para mostrar cuándo se eligió otra.
  */
 export function previaVenta(d: Deps, body: Record<string, unknown>) {
   const p = pedido('', body, '')
   const cliente = p.cuenta ? d.sistema.cliente(p.cuenta) : undefined
   if (p.cuenta && !cliente) throw new HttpError(404, `No existe el cliente ${JSON.stringify(p.cuenta)} en el sistema`)
-  const lista = Number(cliente?.CLI_LISTA) || 1
+  const listaCliente = listaDe(cliente)
+  const lista = p.lista ?? listaCliente
   const dolar = d.sistema.cotizacion().DC_COTIZA as number
   const renglones = renglonesConPrecio(d.sistema, lista, dolar, p.renglones)
   return {
-    lista, dolar,
+    lista, listaCliente, dolar,
     renglones: renglones.map((r) => ({ precio: r.precio, importe: r.precio * r.cantidad })),
     total: renglones.reduce((s, r) => s + r.precio * r.cantidad, 0),
   }
 }
 
-/** POST /admin/sistema/notas-venta — body: { cuenta, renglones: [{ articulo, cantidad } | { texto }], observacion? } */
+/** POST /admin/sistema/notas-venta — body: { cuenta, lista?, renglones: [{ articulo, cantidad } | { texto }], observacion? } */
 export async function notaDeVentaEnSistema(d: Deps, admin: string, body: Record<string, unknown>) {
   const c = contexto(d, admin)
   const entrada = entradaNotaDeVenta(d.sistema, c.e.terminal, pedido(admin, body, 'Desde la API'))

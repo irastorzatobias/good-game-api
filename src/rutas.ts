@@ -137,13 +137,13 @@ export const rutas = (d: Deps): Ruta[] => {
   r('GET', /^\/admin\/sistema\/cupones-en-cartera$/, ({ admin }) => cuponesEnCartera(d, admin), 'admin'),
   // Ventas
   r('POST', /^\/admin\/sistema\/notas-venta$/, ({ admin, body }) => notaDeVentaEnSistema(d, admin, body), 'admin', 
-    ({ body }, x) => frase('Nota de venta', x?.comprobante, 'a', cli(body.cuenta) || 'consumidor final', x?.renglones && `(${x.renglones} renglones)`)),
+    ({ body }, x) => frase('Nota de venta', x?.comprobante, 'a', cli(body.cuenta) || 'consumidor final', x?.renglones && `(${x.renglones} renglones)`, body.lista && `con la lista ${body.lista}`)),
   r('POST', /^\/admin\/sistema\/notas-venta\/previa$/, ({ body }) => previaVenta(d, body), 'admin', false),
   r('GET', /^\/admin\/sistema\/notas-venta\/anulables$/, ({ admin }) => notasDeVentaAnulables(d, admin), 'admin'),
   r('POST', /^\/admin\/sistema\/notas-venta\/([A-Z0-9]+)\/anulacion$/, ({ admin, params: [n] }) => anularNotaDeVentaEnSistema(d, admin, n), 'admin', 
     ({ params: [n] }, x) => frase('Anuló la nota de venta', x?.numero ?? n, pesos(x?.total) && `de ${pesos(x?.total)}`)),
   r('POST', /^\/admin\/sistema\/presupuestos$/, ({ admin, body }) => presupuestoEnSistema(d, admin, body), 'admin', 
-    ({ body }, x) => frase('Presupuesto', x?.comprobante, 'a', cli(body.cuenta) || 'consumidor final')),
+    ({ body }, x) => frase('Presupuesto', x?.comprobante, 'a', cli(body.cuenta) || 'consumidor final', body.lista && `con la lista ${body.lista}`)),
   // Cobranza, pagos y caja
   r('POST', /^\/admin\/sistema\/recibos$/, ({ admin, body }) => reciboEnSistema(d, admin, body), 'admin', 
     ({ body }, x) => frase('Recibo', nro(x?.numero), 'de', cli(x?.cuenta ?? body.cuenta), x?.saldados?.length && `(saldó ${x.saldados.join(', ')})`)),

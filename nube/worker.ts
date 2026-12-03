@@ -20,6 +20,10 @@ const ESPERA_LECTURA_MS = 15_000
 // Lo que se espera a la réplica (si estaba dormida, arranca y arma las tablas). Si no llega, contesta la copia y la
 // réplica sigue arrancando para los pedidos que vienen.
 const ESPERA_REPLICA_MS = 12_000
+// Lo que la copia no tiene (todo /admin/sistema/: artículos, maestros, vistas previas…) solo lo puede contestar la
+// réplica: ahí conviene esperarla más, también mientras arma las tablas (contesta 503), en vez de dar un error.
+const ESPERA_SIN_COPIA_MS = 60_000
+const REINTENTO_MS = 2_000
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -64,12 +68,21 @@ function soloLee(path: string, cuerpo: ArrayBuffer | null) {
  */
 async function deLaReplica(req: Request, cuerpo: ArrayBuffer | null, env: Env, ctx: ExecutionContext): Promise<Response | null> {
   if (!env.REPLICA) return null
-  const pedido = getContainer(env.REPLICA, 'principal').fetch(new Request(req.url, { method: req.method, headers: req.headers, body: cuerpo }))
-  ctx.waitUntil(pedido.catch(() => undefined))
-  const res = await Promise.race([
-    pedido.catch((e) => (console.error(`Réplica: ${(e as Error).message}`), null)),
-    new Promise<null>((r) => setTimeout(() => r(null), ESPERA_REPLICA_MS)),
-  ])
+  const sinCopia = new URL(req.url).pathname.startsWith('/admin/sistema/')
+  const limite = Date.now() + (sinCopia ? ESPERA_SIN_COPIA_MS : ESPERA_REPLICA_MS)
+  let res: Response | null
+  for (;;) {
+    const pedido = getContainer(env.REPLICA, 'principal').fetch(new Request(req.url, { method: req.method, headers: req.headers, body: cuerpo }))
+    ctx.waitUntil(pedido.catch(() => undefined))
+    res = await Promise.race([
+      pedido.catch((e) => (console.error(`Réplica: ${(e as Error).message}`), null)),
+      new Promise<null>((r) => setTimeout(() => r(null), Math.max(0, limite - Date.now()))),
+    ])
+    // Arrancando o armando las tablas: lo que la copia no tiene, se vuelve a pedir hasta el límite.
+    const arrancando = !res || res.status === 503
+    if (!sinCopia || !arrancando || Date.now() + REINTENTO_MS >= limite) break
+    await new Promise((r) => setTimeout(r, REINTENTO_MS))
+  }
   if (res && res.status >= 500) console.error(`Réplica: ${res.status} en ${new URL(req.url).pathname}: ${(await res.clone().text()).slice(0, 300)}`)
   if (!res || res.status >= 500 || res.status === 401) return null
   const h = new Headers(res.headers)

@@ -20,7 +20,7 @@ const ESPERA_LECTURA_MS = 15_000
 // Lo que se espera a la réplica (si estaba dormida, arranca y arma las tablas). Si no llega, contesta la copia y la
 // réplica sigue arrancando para los pedidos que vienen.
 const ESPERA_REPLICA_MS = 12_000
-// Lo que la copia no tiene (todo /admin/sistema/: artículos, maestros, vistas previas…) solo lo puede contestar la
+// Lo que la copia no tiene (el panel, salvo la lista de clientes: artículos, consultas, actividad, vistas previas…) solo lo puede contestar la
 // réplica: ahí conviene esperarla más, también mientras arma las tablas (contesta 503), en vez de dar un error.
 const ESPERA_SIN_COPIA_MS = 60_000
 const REINTENTO_MS = 2_000
@@ -62,7 +62,10 @@ function cuerpoJson(cuerpo: ArrayBuffer | null): Record<string, unknown> | null 
  */
 async function deLaReplica(req: Request, cuerpo: ArrayBuffer | null, env: Env, ctx: ExecutionContext): Promise<Response | null> {
   if (!env.REPLICA) return null
-  const sinCopia = new URL(req.url).pathname.startsWith('/admin/sistema/')
+  const path = new URL(req.url).pathname
+  // Del panel, la copia solo tiene la lista de clientes (y el login): todo lo demás (sistema, consultas, actividad)
+  // depende de la réplica.
+  const sinCopia = path.startsWith('/admin/') && !path.startsWith('/admin/clientes')
   const limite = Date.now() + (sinCopia ? ESPERA_SIN_COPIA_MS : ESPERA_REPLICA_MS)
   let res: Response | null
   for (;;) {

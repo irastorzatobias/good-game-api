@@ -58,7 +58,7 @@ con los datos de hasta la última subida. Escribir sigue siendo cosa del local.
 - `nube/replica.ts` + `Dockerfile.replica`: el contenedor (`standard-1`, una instancia). Duerme a los 15 minutos sin
   pedidos, así que no cuesta mientras el local está prendido; arrancar en frío lleva unos segundos, y mientras tanto
   contesta la foto (el Worker espera a la réplica hasta 12 s; lo que la copia no tiene, `/admin/sistema/`, hasta 60 s, reintentando mientras arma las tablas).
-- Las vistas previas del panel (POST que no graban: `soloLee` en `nube/worker.ts`) también van a la réplica.
+- Las vistas previas del panel (POST que no graban: `soloLee` en `nube/sinLocal.ts`) también van a la réplica.
 - Lo que la réplica no puede atender (no arrancó, falló, o la sesión se abrió con el local apagado y solo la conoce la
   copia: 401) lo atiende la foto como antes. Las escrituras (POST/PATCH/DELETE) van siempre a `sinLocal.ts`.
 

@@ -8,7 +8,7 @@
 // (_pendientes) y listar todo (_lista).
 
 import { getContainer } from '@cloudflare/containers'
-import { CORS, json, sinLocal, type Env } from './sinLocal.ts'
+import { CORS, json, sinLocal, soloLee, type Env } from './sinLocal.ts'
 
 export { Replica } from './replica.ts'
 // La librería de contenedores lo pide en el entrypoint para arrancarlos.
@@ -39,7 +39,7 @@ export default {
     } catch {
       // sin respuesta: igual que el local apagado
     }
-    if (req.method === 'GET' || soloLee(url.pathname, cuerpo)) {
+    if (req.method === 'GET' || soloLee(url.pathname, cuerpoJson(cuerpo))) {
       // Un error de la réplica nunca corta el pedido: lo atiende la copia.
       const r = await deLaReplica(req, cuerpo, env, ctx).catch((e) => (console.error(`Réplica: ${(e as Error).stack ?? e}`), null))
       if (r) return r
@@ -48,17 +48,11 @@ export default {
   },
 }
 
-/**
- * Los pedidos que no graban aunque no sean GET (las vistas previas, src/rutas.ts): sin el local los contesta la
- * réplica, como una lectura, para que el panel pueda armar la venta o ver qué cambia antes de dejarla en espera.
- */
-function soloLee(path: string, cuerpo: ArrayBuffer | null) {
-  if (path === '/admin/sistema/notas-venta/previa') return true
-  if (path !== '/admin/sistema/precios' || !cuerpo) return false
+function cuerpoJson(cuerpo: ArrayBuffer | null): Record<string, unknown> | null {
   try {
-    return JSON.parse(new TextDecoder().decode(cuerpo))?.previa === true
+    return cuerpo ? JSON.parse(new TextDecoder().decode(cuerpo)) : null
   } catch {
-    return false
+    return null
   }
 }
 

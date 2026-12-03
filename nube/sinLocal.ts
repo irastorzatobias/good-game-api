@@ -78,6 +78,15 @@ export async function sinLocal(req: Request, env: Env, url: URL): Promise<Respon
   }
 }
 
+/**
+ * Los pedidos que no graban aunque no sean GET (las vistas previas, src/rutas.ts): sin el local los contesta la
+ * réplica, como una lectura, para que el panel pueda armar la venta o ver qué cambia antes de dejarla en espera.
+ * Nunca quedan en espera: si la réplica no contesta, es un error.
+ */
+export function soloLee(path: string, body: Record<string, unknown> | null) {
+  return path === '/admin/sistema/notas-venta/previa' || (path === '/admin/sistema/precios' && body?.previa === true)
+}
+
 // El cliente no se entera de que atiende la copia: ve un error genérico, como cualquier falla pasajera. El motivo
 // queda en el log del Worker.
 const NO_DISPONIBLE = 'No se pudo completar. Probá de nuevo en un rato.'
@@ -296,6 +305,7 @@ async function delPanel(copia: Copia, metodo: string, path: string, query: URLSe
   // Lo que graba en el sistema (ventas, cobros, órdenes, compras…) queda en espera: al volver, la API lo carga con la
   // hora en que se hizo (src/nube/pendientes.ts) y queda en Actividad; si ya no corresponde, ahí queda el error.
   if (metodo !== 'GET' && path.startsWith('/admin/sistema/')) {
+    if (soloLee(path, body)) throw apagado('la vista previa necesita la réplica.')
     await copia.anotar({ tipo: 'pedido', metodo, path, body, usuario })
     return json(202, { pendiente: true })
   }

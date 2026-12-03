@@ -3,7 +3,7 @@
 // (src/nube/pendientes.ts). Cada respuesta imita a la de la API, así la app no nota la diferencia; las reglas son
 // las mismas que las de src/dominio/ (mismos límites y mensajes).
 //
-// Sin el local no se compra ni se canjean puntos: dependen de precios, stock y saldo que solo sabe el local.
+// Sin el local no se reserva ni se canjean puntos: dependen de precios, stock y saldo que solo sabe el local.
 
 import { carpetaCliente, cifrar, claveDni, sha256, verificador, verificar } from './cripto.ts'
 
@@ -11,7 +11,7 @@ export type Env = { NUBE: R2Bucket; ORIGEN: string; CLAVE: string; REPLICA_URL: 
 
 // Rutas que la app lee sin sesión: misma lista que PUBLICAS en src/nube/foto.ts.
 const PUBLICAS = new Set(['/rubros', '/articulos', '/cotizacion', '/tipodocu', '/promo'])
-const DEL_CLIENTE = new Set(['/clientes/me', '/avisos', '/cuenta', '/puntos', '/ordenes', '/solicitudes'])
+const DEL_CLIENTE = new Set(['/clientes/me', '/avisos', '/cuenta', '/puntos', '/ordenes', '/solicitudes', '/reservas'])
 const CLAVE_MINIMA = 6 // src/dominio/admin.ts
 const POR_PAGINA = 50
 const HUSO_DEL_LOCAL = -3 // Argentina: las fechas de la app van en hora del local, como las pone la API
@@ -245,7 +245,7 @@ async function delCliente(copia: Copia, metodo: string, path: string, body: Reco
     return o
   }
 
-  if (path === '/notas-venta' || path === '/canjes') throw apagado('las compras y los canjes de puntos se hacen cuando vuelva.')
+  if (path.startsWith('/reservas') || path === '/canjes') throw apagado('las reservas y los canjes de puntos se hacen cuando vuelva.')
   throw apagado('esto se puede hacer cuando vuelva.')
 }
 

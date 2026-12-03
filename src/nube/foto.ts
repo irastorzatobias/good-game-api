@@ -19,7 +19,7 @@ import { numerosDeAcceso, plano } from '../sistema/consultas.ts'
 export type Pieza = { clave: string; tipo: string; huella: string; cuerpo: () => Promise<Buffer> }
 
 const PUBLICAS = ['/rubros', '/articulos', '/cotizacion', '/tipodocu', '/promo']
-const DEL_CLIENTE = ['/clientes/me', '/avisos', '/cuenta', '/puntos', '/ordenes', '/solicitudes']
+const DEL_CLIENTE = ['/clientes/me', '/avisos', '/cuenta', '/puntos', '/ordenes', '/solicitudes', '/reservas']
 // La app pide la cuenta de los últimos 6 meses; la copia guarda un año y se sirve para cualquier ?desde.
 const DIAS_DE_CUENTA = 366
 

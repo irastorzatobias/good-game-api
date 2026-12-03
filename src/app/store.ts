@@ -1,6 +1,7 @@
 // Datos propios de la app, que no existen en el sistema y no se pueden escribir en sus DBF
 // (FoxPro no se entera y los índices CDX quedan desfasados): claves, sesiones, preferencias,
-// puntos que no salen de un comprobante, cupones, mensajes, respuestas a presupuestos, solicitudes y notas de venta.
+// puntos que no salen de un comprobante, cupones, mensajes, respuestas a presupuestos, solicitudes, notas de venta y
+// reservas.
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto'
@@ -24,6 +25,14 @@ CREATE TABLE IF NOT EXISTS notas (nro INTEGER PRIMARY KEY, cliente TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS notas_items (nro INTEGER NOT NULL REFERENCES notas(nro), articulo TEXT NOT NULL, cantidad INTEGER NOT NULL,
   precio REAL NOT NULL, tasa_iva REAL NOT NULL, bonif REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS notas_cliente ON notas(cliente);
+-- Reservas: el cliente aparta artículos en la app y los paga al retirarlos en el local (src/dominio/reservas.ts).
+-- clave: la que genera la app por pedido, para que un reintento no reserve dos veces.
+CREATE TABLE IF NOT EXISTS reservas (nro INTEGER PRIMARY KEY, clave TEXT NOT NULL UNIQUE, cliente TEXT NOT NULL, creada TEXT NOT NULL,
+  estado TEXT NOT NULL, actualizada TEXT NOT NULL, lista TEXT NOT NULL, dolar REAL NOT NULL, total REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS reservas_items (nro INTEGER NOT NULL REFERENCES reservas(nro), articulo TEXT NOT NULL, cantidad INTEGER NOT NULL,
+  precio REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS reservas_cliente ON reservas(cliente);
+CREATE INDEX IF NOT EXISTS reservas_estado ON reservas(estado);
 CREATE INDEX IF NOT EXISTS mensajes_orden ON mensajes(orden);
 -- Todo lo que la app y el panel cambiaron (src/dominio/actividad.ts). cargado: cuándo entró, si fue con el local apagado.
 CREATE TABLE IF NOT EXISTS actividad (id INTEGER PRIMARY KEY, hecho TEXT NOT NULL, cargado TEXT, quien TEXT NOT NULL,
@@ -44,6 +53,12 @@ export type Respuesta = { aprobado: boolean; fecha: string; condiciones: string;
 export type Solicitud = { id: string; nro: number; fecha: string; equipo: string; falla: string }
 export type Nota = { nro: number; cliente: string; fecha: string; medio: string; lista: string; dolar: number; total: number;
   items: { articulo: string; cantidad: number; precio: number; tasaIva: number; bonif: number }[] }
+/** Abiertas: el local todavía las tiene apartadas. Cerradas: retirada (la pagó en el mostrador) o cancelada. */
+export const ESTADOS_RESERVA = ['pendiente', 'lista', 'retirada', 'cancelada'] as const
+export type EstadoReserva = (typeof ESTADOS_RESERVA)[number]
+export const ABIERTAS: readonly EstadoReserva[] = ['pendiente', 'lista']
+export type Reserva = { nro: number; clave: string; cliente: string; creada: string; estado: EstadoReserva; actualizada: string; lista: string
+  dolar: number; total: number; items: { articulo: string; cantidad: number; precio: number }[] }
 
 type Row = Record<string, unknown>
 export type Acceso = { creado: string; actualizado: string }
@@ -375,5 +390,50 @@ export class AppStore {
     const items = this.todos('SELECT * FROM notas_items WHERE nro = ? ORDER BY rowid', n.nro as number)
       .map((i) => ({ articulo: i.articulo as string, cantidad: Number(i.cantidad), precio: Number(i.precio), tasaIva: Number(i.tasa_iva), bonif: Number(i.bonif) }))
     return { ...(n as Omit<Nota, 'items'>), items }
+  }
+
+  // ---- Reservas (se pagan al retirar en el local)
+
+  reservas(cliente: string): Reserva[] {
+    return this.todos('SELECT * FROM reservas WHERE cliente = ? ORDER BY nro DESC', cliente).map((r) => this.reservaConItems(r))
+  }
+  /** Las abiertas (todas) o, con `desde`, todas las creadas desde esa fecha. Las más nuevas primero. */
+  reservasDelLocal(filtro: { abiertas: true } | { desde: string }): Reserva[] {
+    const rs = 'abiertas' in filtro
+      ? this.todos(`SELECT * FROM reservas WHERE estado IN (${ABIERTAS.map(() => '?').join(', ')}) ORDER BY nro DESC`, ...ABIERTAS)
+      : this.todos('SELECT * FROM reservas WHERE creada >= ? ORDER BY nro DESC', filtro.desde)
+    return rs.map((r) => this.reservaConItems(r))
+  }
+  reserva(nro: number): Reserva | null {
+    const r = this.uno('SELECT * FROM reservas WHERE nro = ?', nro)
+    return r ? this.reservaConItems(r) : null
+  }
+  reservaPorClave(clave: string): Reserva | null {
+    const r = this.uno('SELECT * FROM reservas WHERE clave = ?', clave)
+    return r ? this.reservaConItems(r) : null
+  }
+  /** Unidades apartadas en reservas abiertas, por artículo. */
+  apartado(): Map<string, number> {
+    const rs = this.todos(`SELECT i.articulo, SUM(i.cantidad) AS n FROM reservas_items i JOIN reservas r ON r.nro = i.nro
+      WHERE r.estado IN (${ABIERTAS.map(() => '?').join(', ')}) GROUP BY i.articulo`, ...ABIERTAS)
+    return new Map(rs.map((r) => [r.articulo as string, Number(r.n)]))
+  }
+  agregarReserva(r: Omit<Reserva, 'nro'>): Reserva {
+    return this.transaccion(() => {
+      const { lastInsertRowid } = this.correr(
+        'INSERT INTO reservas (clave, cliente, creada, estado, actualizada, lista, dolar, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        r.clave, r.cliente, r.creada, r.estado, r.actualizada, r.lista, r.dolar, r.total)
+      const nro = Number(lastInsertRowid)
+      for (const i of r.items) this.correr('INSERT INTO reservas_items VALUES (?, ?, ?, ?)', nro, i.articulo, i.cantidad, i.precio)
+      return { ...r, nro }
+    })
+  }
+  cambiarEstadoReserva(nro: number, estado: EstadoReserva, fecha: string) {
+    this.correr('UPDATE reservas SET estado = ?, actualizada = ? WHERE nro = ?', estado, fecha, nro)
+  }
+  private reservaConItems(r: Row): Reserva {
+    const items = this.todos('SELECT * FROM reservas_items WHERE nro = ? ORDER BY rowid', r.nro as number)
+      .map((i) => ({ articulo: i.articulo as string, cantidad: Number(i.cantidad), precio: Number(i.precio) }))
+    return { ...(r as Omit<Reserva, 'items'>), nro: Number(r.nro), dolar: Number(r.dolar), total: Number(r.total), items }
   }
 }

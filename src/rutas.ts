@@ -5,7 +5,7 @@ import { actualizarPerfil, login, perfil } from './dominio/clientes.ts'
 import { cuenta, documento, documentoDelPanel, pdfDocumento } from './dominio/cuenta.ts'
 import { canjear, puntos } from './dominio/puntos.ts'
 import { escribir, marcarLeidos, orden, ordenes, responder, solicitar } from './dominio/servicio.ts'
-import { notaDeVenta } from './dominio/ventas.ts'
+import { cambiarEstadoReserva, cancelarReserva, catalogoParaLaApp, misReservas, reservar, reservasDelPanel } from './dominio/reservas.ts'
 import { VERSION } from './version.ts'
 import { actividad, quitarPendiente } from './nube/historial.ts'
 import { conActividad, frase, nombreCliente, nro, pesos, type Traza } from './dominio/actividad.ts'
@@ -54,7 +54,7 @@ export const rutas = (d: Deps): Ruta[] => {
   r('PATCH', /^\/clientes\/me$/, ({ cliente, body }) => actualizarPerfil(d, cliente, body), 'cliente', () => 'Cambió su foto o sus avisos'),
 
   r('GET', /^\/rubros$/, () => d.sistema.rubros(), 'publica'),
-  r('GET', /^\/articulos$/, () => d.sistema.articulosVenta(), 'publica'),
+  r('GET', /^\/articulos$/, () => catalogoParaLaApp(d), 'publica'),
   r('GET', /^\/cotizacion$/, () => d.sistema.cotizacion(), 'publica'),
   r('GET', /^\/tipodocu$/, () => [...d.sistema.tipos().values()], 'publica'),
   r('GET', /^\/promo$/, () => d.contenido.leer().promo, 'publica'),
@@ -64,9 +64,12 @@ export const rutas = (d: Deps): Ruta[] => {
   r('GET', /^\/cuenta$/, ({ cliente, query }) => cuenta(d, cliente, query.get('desde') ?? undefined)),
   r('GET', /^\/documentos\/([^/]+)$/, ({ cliente, params: [clave] }) => documento(d, cliente, clave)),
   r('GET', /^\/documentos\/([^/]+)\/pdf$/, ({ cliente, params: [clave] }) => pdfDocumento(d, cliente, clave)),
-  // body: { items: [{ AR_CODI, cantidad }], medio: 'mp' | 'tarjeta' | 'transf' }
-  r('POST', /^\/notas-venta$/, ({ cliente, body }) => notaDeVenta(d, cliente, body), 'cliente',
-    ({ body }, n) => frase('Pidió la nota de venta', n?.DOC_NRODOC, pesos(n?.DOC_TOTAL_) && `por ${pesos(n?.DOC_TOTAL_)}`, body.medio && `(${body.medio})`)),
+  // Reservas: se pagan al retirar en el local. body: { clave, items: [{ AR_CODI, cantidad }] }
+  r('GET', /^\/reservas$/, ({ cliente }) => misReservas(d, cliente)),
+  r('POST', /^\/reservas$/, ({ cliente, body }) => reservar(d, cliente, body), 'cliente',
+    (_, x) => frase('Reservó para retirar', nro(x?.nro), pesos(x?.total) && `por ${pesos(x?.total)}`)),
+  r('POST', /^\/reservas\/(\d+)\/cancelacion$/, ({ cliente, params: [n] }) => cancelarReserva(d, cliente, Number(n)), 'cliente',
+    ({ params: [n] }) => frase('Canceló la reserva', nro(n))),
 
   r('GET', /^\/puntos$/, ({ cliente }) => puntos(d, cliente)),
   r('POST', /^\/canjes$/, ({ cliente, body }) => canjear(d, cliente, body.premio), 'cliente',
@@ -92,6 +95,13 @@ export const rutas = (d: Deps): Ruta[] => {
   r('GET', /^\/admin\/actividad$/, ({ query }) => actividad(d, todas, d.enLaNube, query), 'admin'),
   r('POST', /^\/admin\/actividad\/pendientes\/quitar$/, ({ body }) => quitarPendiente(d.enLaNube, body), 'admin',
     ({ body }) => frase('Quitó de la espera:', texto(body.accion, 80) || 'algo sin mandar')),
+  // Reservas de la app. ?ver=abiertas|todas&q=
+  r('GET', /^\/admin\/reservas$/, ({ query }) => reservasDelPanel(d, query), 'admin'),
+  // body: { estado: 'lista' | 'retirada' | 'cancelada' }
+  r('POST', /^\/admin\/reservas\/(\d+)\/estado$/, ({ body, params: [n] }) => cambiarEstadoReserva(d, Number(n), body.estado), 'admin',
+    ({ body, params: [n] }, x) => frase(
+      { lista: 'Marcó lista para retirar la reserva', retirada: 'Entregó la reserva', cancelada: 'Canceló la reserva' }[String(body.estado)] ?? 'Cambió la reserva',
+      nro(n), x?.nombre && `de ${x.nombre}`)),
   // ?q=texto&filtro=todos|con|sin&desde=0
   r('GET', /^\/admin\/clientes$/, ({ query }) => buscarClientes(d, (query.get('q') ?? '').trim(), query.get('filtro') ?? 'todos', Number(query.get('desde') ?? 0)), 'admin'),
   // body: { clave } — da de alta la cuenta o cambia la clave

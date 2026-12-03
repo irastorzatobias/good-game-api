@@ -2,7 +2,7 @@
 
 API de la app de clientes de Good Game. Lee el sistema Visual FoxPro del local (carpeta `Sistema_Local`, archivos DBF)
 **sin escribir nunca en él**, y guarda lo propio de la app (claves, sesiones, puntos, cupones, mensajes, respuestas a
-presupuestos, solicitudes, notas de venta, contactos editados) en SQLite (`datos/app.db`).
+presupuestos, solicitudes, notas de venta, reservas, contactos editados) en SQLite (`datos/app.db`).
 
 ## Desarrollo (Node 22.18+)
 
@@ -34,5 +34,5 @@ Para publicar una versión: subir `version` en `package.json`, `npm run build:ex
 - `src/dbf/` lector de DBF (VFP y dBase/FoxPro 2, páginas 1252/850/437)
 - `src/sistema/` tablas de Sistema_Local con caché por fecha/tamaño de archivo, y consultas con la forma del contrato
 - `src/app/` base SQLite propia y `contenido.json` (promo, premios, avisos, puntos)
-- `src/dominio/` reglas: cuenta, puntos, ventas, servicio técnico, clientes
+- `src/dominio/` reglas: cuenta, puntos, reservas, servicio técnico, clientes
 - `src/rutas.ts`, `src/http.ts` contrato HTTP (el mismo que el fake de `good-game-app/server`)

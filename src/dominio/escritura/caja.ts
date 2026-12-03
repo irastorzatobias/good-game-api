@@ -68,9 +68,14 @@ export async function cierreCajaEnSistema(d: Deps, admin: string) {
 }
 
 /** GET /admin/sistema/articulos?q= — artículos de la sucursal por código o descripción (todas las palabras). */
-export function articulosDelSistema(d: Deps, admin: string, q: string) {
+export function articulosDelSistema(d: Deps, admin: string, q: string, codigos?: string[]) {
   const c = lectura(d, admin)
-  return c.leer.buscarArticulos(c.sucursal, q).map((a) => ({
+  // Por código exacto (volver a abrir una venta en espera), o la búsqueda de siempre.
+  const filas = codigos ? codigos.flatMap((x) => {
+    const a = c.leer.articulo(c.sucursal, x)
+    return a ? [a] : []
+  }) : c.leer.buscarArticulos(c.sucursal, q)
+  return filas.map((a) => ({
     codigo: String(a.AR_CODI).trim(), descripcion: a.AR_DESC, stock: a.AR_CANT, iva: a.AR_IVA_, activo: a.AR_ACTIVO === 'S', venta: aLaVenta(a),
   }))
 }

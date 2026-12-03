@@ -27,9 +27,13 @@ export type Hecho = {
 const RESERVADO = /clave|password|token|foto/i
 const MAX_DATOS = 4000
 
+/** Lo que se mandó, sin las claves. */
+export const sinReservado = (body: Record<string, unknown>): Record<string, unknown> =>
+  JSON.parse(JSON.stringify(body, (k, v) => (k && RESERVADO.test(k) ? '•••' : v)))
+
 function datos(body: Record<string, unknown>) {
   if (!Object.keys(body).length) return null
-  const s = JSON.stringify(body, (k, v) => (k && RESERVADO.test(k) ? '•••' : v))
+  const s = JSON.stringify(sinReservado(body))
   return s.length > MAX_DATOS ? s.slice(0, MAX_DATOS) + '…' : s
 }
 

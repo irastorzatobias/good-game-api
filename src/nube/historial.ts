@@ -6,10 +6,13 @@ import type { Deps } from '../dominio/deps.ts'
 import { ClienteNube, type ConfigNube } from './cliente.ts'
 import { carpetaCliente } from './foto.ts'
 import { descifrar, type Pendiente } from './pendientes.ts'
-import { leerFiltro, nombreCliente } from '../dominio/actividad.ts'
+import { leerFiltro, nombreCliente, sinReservado } from '../dominio/actividad.ts'
+import { momentoSimulado } from '../fechas.ts'
+import { HttpError } from '../http.ts'
 
 export type Descripcion = { tipo: Pendiente['tipo']; accion: string; quien: string }
-export type EnEspera = Descripcion & { id: string; hecho: string }
+/** Lo que espera, con lo que se mandó (sin claves): el panel lo muestra y, si es una venta, lo vuelve a abrir para editarla. */
+export type EnEspera = Descripcion & { id: string; hecho: string; metodo: string; path: string; body: Record<string, unknown> }
 
 /** Cuándo pasó (la hora del pedido con el local apagado). */
 export const fechaDePendiente = (p: Pendiente) => new Date(p.fecha).toISOString()
@@ -57,7 +60,9 @@ export async function enEspera(d: Deps, rutas: Ruta[], cfg: ConfigNube): Promise
   const clienteDe = clientesPorCarpeta(d)
   return lista.flatMap(({ id, dato }) => {
     const p = descifrar(dato, cfg.clave)
-    return p.tipo === 'pedido' ? [{ id, hecho: fechaDePendiente(p), ...describir(d, rutas, p, clienteDe) }] : []
+    return p.tipo === 'pedido'
+      ? [{ id, hecho: fechaDePendiente(p), ...describir(d, rutas, p, clienteDe), metodo: p.metodo, path: p.path, body: sinReservado(p.body) }]
+      : []
   })
 }
 
@@ -75,3 +80,22 @@ export async function actividad(d: Deps, rutas: Ruta[], cfg: ConfigNube | null, 
   return { pendientes, errorPendientes, ...d.app.actividad(leerFiltro(query)) }
 }
 
+
+const ID_PENDIENTE = /^pend\/\d{15}-[0-9a-f-]{36}$/
+
+/**
+ * POST /admin/actividad/pendientes/quitar — body: { id, accion }. Saca de la espera algo que todavía no entró al
+ * sistema (para no mandarlo, o para editarlo y mandarlo de nuevo). Si ya entró, 409: hay que anularlo en el sistema.
+ * Con el local apagado lo saca el Worker y anota este mismo pedido: al volver, ya no está y queda en la actividad.
+ */
+export async function quitarPendiente(cfg: ConfigNube | null, body: Record<string, unknown>) {
+  const id = String(body.id ?? '')
+  if (!ID_PENDIENTE.test(id)) throw new HttpError(400, 'No es algo en espera')
+  if (!cfg) throw new HttpError(409, 'Esta instalación no tiene copia en la nube')
+  if (momentoSimulado()) return { quitado: true } // lo cargado desde la nube: el Worker ya lo sacó
+  const nube = new ClienteNube(cfg)
+  const ids = (await nube.json<{ id: string }[]>('_pendientes')).map((x) => x.id)
+  if (!ids.includes(id)) throw new HttpError(409, 'Ya entró al sistema: si no correspondía, anulalo desde el panel')
+  await nube.pedir('DELETE', id)
+  return { quitado: true }
+}

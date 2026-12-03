@@ -7,7 +7,7 @@ import { canjear, puntos } from './dominio/puntos.ts'
 import { escribir, marcarLeidos, orden, ordenes, responder, solicitar } from './dominio/servicio.ts'
 import { notaDeVenta } from './dominio/ventas.ts'
 import { VERSION } from './version.ts'
-import { actividad } from './nube/historial.ts'
+import { actividad, quitarPendiente } from './nube/historial.ts'
 import { conActividad, frase, nombreCliente, nro, pesos, type Traza } from './dominio/actividad.ts'
 import { comprobanteDelSistema, consultarComprobantes } from './dominio/consultas/comprobantes.ts'
 import { cuentaCorriente } from './dominio/consultas/cuentaCorriente.ts'
@@ -90,6 +90,8 @@ export const rutas = (d: Deps): Ruta[] => {
   r('POST', /^\/admin\/login$/, ({ body }) => loginAdmin(d, body), 'publica', false),
   // Todo lo que la app y el panel cambiaron, más lo que espera en la nube. ?desde=&hasta=&q=&resultado=ok|error&origen=local|nube&inicio=
   r('GET', /^\/admin\/actividad$/, ({ query }) => actividad(d, todas, d.enLaNube, query), 'admin'),
+  r('POST', /^\/admin\/actividad\/pendientes\/quitar$/, ({ body }) => quitarPendiente(d.enLaNube, body), 'admin',
+    ({ body }) => frase('Quitó de la espera:', texto(body.accion, 80) || 'algo sin mandar')),
   // ?q=texto&filtro=todos|con|sin&desde=0
   r('GET', /^\/admin\/clientes$/, ({ query }) => buscarClientes(d, (query.get('q') ?? '').trim(), query.get('filtro') ?? 'todos', Number(query.get('desde') ?? 0)), 'admin'),
   // body: { clave } — da de alta la cuenta o cambia la clave
@@ -123,7 +125,7 @@ export const rutas = (d: Deps): Ruta[] => {
   // ---- Escritura en el sistema (solo si config.json tiene "escritura"). El body de cada una, en dominio/escritura/.
   // Lo que el panel necesita para armar los pedidos (lee la carpeta en la que escribe)
   r('GET', /^\/admin\/sistema\/maestros$/, ({ admin }) => maestrosDelSistema(d, admin), 'admin'),
-  r('GET', /^\/admin\/sistema\/articulos$/, ({ admin, query }) => articulosDelSistema(d, admin, query.get('q') ?? ''), 'admin'),
+  r('GET', /^\/admin\/sistema\/articulos$/, ({ admin, query }) => articulosDelSistema(d, admin, query.get('q') ?? '', query.get('codigos')?.split(',').filter(Boolean)), 'admin'),
   r('GET', /^\/admin\/sistema\/clientes\/([^/]+)\/equipos$/, ({ admin, params: [c] }) => equiposCliente(d, admin, c), 'admin'),
   r('GET', /^\/admin\/sistema\/clientes\/([^/]+)\/pendientes$/, ({ admin, params: [c] }) => pendientesCliente(d, admin, c), 'admin'),
   r('GET', /^\/admin\/sistema\/proveedores$/, ({ admin }) => proveedoresDelSistema(d, admin), 'admin'),

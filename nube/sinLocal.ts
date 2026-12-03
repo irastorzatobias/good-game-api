@@ -302,6 +302,17 @@ async function delPanel(copia: Copia, metodo: string, path: string, query: URLSe
     await copia.anotar({ tipo: 'pedido', metodo, path, body, usuario })
     return metodo === 'POST' ? { cuenta: fila.cuenta, nueva: !habia } : { cuenta: null }
   }
+  // Sacar de la espera algo que todavía no se mandó (src/nube/historial.ts quitarPendiente). Se anota este pedido: al
+  // volver, el local lo pasa a la actividad.
+  if (metodo === 'POST' && path === '/admin/actividad/pendientes/quitar') {
+    const id = String(body.id ?? '')
+    if (!/^pend\/\d{15}-[0-9a-f-]{36}$/.test(id)) throw new Error4xx(400, 'No es algo en espera')
+    if (!(await copia.env.NUBE.head(id))) throw new Error4xx(409, 'Ya entró al sistema: si no correspondía, anulalo desde el panel')
+    await copia.env.NUBE.delete(id)
+    await copia.anotar({ tipo: 'pedido', metodo, path, body, usuario })
+    return { quitado: true }
+  }
+
   // Lo que graba en el sistema (ventas, cobros, órdenes, compras…) queda en espera: al volver, la API lo carga con la
   // hora en que se hizo (src/nube/pendientes.ts) y queda en Actividad; si ya no corresponde, ahí queda el error.
   if (metodo !== 'GET' && path.startsWith('/admin/sistema/')) {

@@ -60,7 +60,8 @@ export async function enEspera(d: Deps, rutas: Ruta[], cfg: ConfigNube): Promise
   const clienteDe = clientesPorCarpeta(d)
   return lista.flatMap(({ id, dato }) => {
     const p = descifrar(dato, cfg.clave)
-    return p.tipo === 'pedido'
+    // Quitar algo de la espera no cambia el sistema: no se muestra como en espera (al volver, queda en la actividad).
+    return p.tipo === 'pedido' && p.path !== RUTA_QUITAR
       ? [{ id, hecho: fechaDePendiente(p), ...describir(d, rutas, p, clienteDe), metodo: p.metodo, path: p.path, body: sinReservado(p.body) }]
       : []
   })
@@ -81,6 +82,7 @@ export async function actividad(d: Deps, rutas: Ruta[], cfg: ConfigNube | null, 
 }
 
 
+export const RUTA_QUITAR = '/admin/actividad/pendientes/quitar'
 const ID_PENDIENTE = /^pend\/\d{15}-[0-9a-f-]{36}$/
 
 /**

@@ -64,9 +64,9 @@ con los datos de hasta la última subida. Escribir sigue siendo cosa del local.
 
 ## Prueba
 
-Otro Worker y otro bucket: `npx wrangler deploy --env prueba --var ORIGEN:<túnel de la instancia de prueba>`
-(`gg-api-prueba.hiburger.club`, bucket `gg-api-nube-prueba`), con la instancia de `C:\Huella\api-prueba`
-apuntando ahí. Nunca se prueba contra el Worker de producción.
+En Cloudflare hay una sola nube y una sola réplica, las de producción: el Worker, el bucket y el contenedor de prueba
+se borraron (2026-12-02). Cada despliegue que cambia la API reinicia la réplica y la arma de cero (varios minutos sin
+panel con el local apagado): no se despliega con el local apagado.
 
 ## Estado (2026-11-27)
 

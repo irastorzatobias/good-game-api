@@ -28,7 +28,7 @@ CREATE INDEX IF NOT EXISTS notas_cliente ON notas(cliente);
 -- Reservas: el cliente aparta artículos en la app y los paga al retirarlos en el local (src/dominio/reservas.ts).
 -- clave: la que genera la app por pedido, para que un reintento no reserve dos veces.
 CREATE TABLE IF NOT EXISTS reservas (nro INTEGER PRIMARY KEY, clave TEXT NOT NULL UNIQUE, cliente TEXT NOT NULL, creada TEXT NOT NULL,
-  estado TEXT NOT NULL, actualizada TEXT NOT NULL, lista TEXT NOT NULL, dolar REAL NOT NULL, total REAL NOT NULL);
+  estado TEXT NOT NULL, actualizada TEXT NOT NULL, lista TEXT NOT NULL, dolar REAL NOT NULL, total REAL NOT NULL, nota TEXT);
 CREATE TABLE IF NOT EXISTS reservas_items (nro INTEGER NOT NULL REFERENCES reservas(nro), articulo TEXT NOT NULL, cantidad INTEGER NOT NULL,
   precio REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS reservas_cliente ON reservas(cliente);
@@ -58,7 +58,9 @@ export const ESTADOS_RESERVA = ['pendiente', 'lista', 'retirada', 'cancelada'] a
 export type EstadoReserva = (typeof ESTADOS_RESERVA)[number]
 export const ABIERTAS: readonly EstadoReserva[] = ['pendiente', 'lista']
 export type Reserva = { nro: number; clave: string; cliente: string; creada: string; estado: EstadoReserva; actualizada: string; lista: string
-  dolar: number; total: number; items: { articulo: string; cantidad: number; precio: number }[] }
+  dolar: number; total: number; items: { articulo: string; cantidad: number; precio: number }[]
+  /** Lo que cambió al confirmarla, si se hizo sin el local (src/dominio/reservas.ts). */
+  nota: string | null }
 
 type Row = Record<string, unknown>
 export type Acceso = { creado: string; actualizado: string }
@@ -94,8 +96,14 @@ export class AppStore {
     mkdirSync(dirname(ruta), { recursive: true })
     this.db = new DatabaseSync(ruta)
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;' + ESQUEMA)
+    this.agregarColumna('reservas', 'nota', 'TEXT') // 1.17.2
   }
 
+  /** Columna nueva en una tabla que ya existía (CREATE TABLE IF NOT EXISTS no la agrega). */
+  private agregarColumna(tabla: string, columna: string, tipo: string) {
+    const hay = (this.db.prepare(`PRAGMA table_info(${tabla})`).all() as Row[]).some((c) => c.name === columna)
+    if (!hay) this.db.exec(`ALTER TABLE ${tabla} ADD COLUMN ${columna} ${tipo}`)
+  }
   private uno(sql: string, ...p: (string | number | null)[]) {
     return this.db.prepare(sql).get(...p) as Row | undefined
   }
@@ -427,8 +435,8 @@ export class AppStore {
   agregarReserva(r: Omit<Reserva, 'nro'>): Reserva {
     return this.transaccion(() => {
       const { lastInsertRowid } = this.correr(
-        'INSERT INTO reservas (clave, cliente, creada, estado, actualizada, lista, dolar, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        r.clave, r.cliente, r.creada, r.estado, r.actualizada, r.lista, r.dolar, r.total)
+        'INSERT INTO reservas (clave, cliente, creada, estado, actualizada, lista, dolar, total, nota) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        r.clave, r.cliente, r.creada, r.estado, r.actualizada, r.lista, r.dolar, r.total, r.nota)
       const nro = Number(lastInsertRowid)
       for (const i of r.items) this.correr('INSERT INTO reservas_items VALUES (?, ?, ?, ?)', nro, i.articulo, i.cantidad, i.precio)
       return { ...r, nro }
@@ -440,6 +448,6 @@ export class AppStore {
   private reservaConItems(r: Row): Reserva {
     const items = this.todos('SELECT * FROM reservas_items WHERE nro = ? ORDER BY rowid', r.nro as number)
       .map((i) => ({ articulo: i.articulo as string, cantidad: Number(i.cantidad), precio: Number(i.precio) }))
-    return { ...(r as Omit<Reserva, 'items'>), nro: Number(r.nro), dolar: Number(r.dolar), total: Number(r.total), items }
+    return { ...(r as Omit<Reserva, 'items'>), nro: Number(r.nro), dolar: Number(r.dolar), total: Number(r.total), nota: (r.nota as string | null) ?? null, items }
   }
 }

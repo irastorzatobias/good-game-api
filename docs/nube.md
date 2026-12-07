@@ -30,7 +30,12 @@ Se puede: entrar (clientes y panel), leer todo lo de la copia, mandar mensajes d
 responder un presupuesto, cambiar foto y avisos, y desde el panel buscar clientes, dar, cambiar o quitar cuentas y
 **todo lo que graba en el sistema** (ventas, cobros, pagos, órdenes, compras, ajustes, altas y cambios): queda en
 espera (202 `{ pendiente: true }`) y entra al sistema cuando vuelve el local, con su número recién ahí. Desde Actividad se puede quitar de la espera o, si es una venta, editar (POST `/admin/actividad/pendientes/quitar`; con el local apagado lo atiende el Worker). Las vistas
-previas (venta, precios) las contesta la réplica. Desde la app de clientes no se puede comprar ni canjear puntos.
+previas (venta, precios) las contesta la réplica. Desde la app de clientes no se pueden canjear puntos.
+
+- **Reservas:** el cliente reserva igual: queda "Enviada" (estado `espera`, número provisorio negativo) con el precio y
+  el stock de la copia, y se puede cancelar (se saca de la espera). Al volver, el local la confirma con su número,
+  el stock y los precios de ese momento: lo que ya no alcanza se ajusta en vez de rechazarse y la reserva lo dice en
+  `nota`; si no queda nada (o ya tenía 5 abiertas), nace cancelada con el motivo.
 
 - **En espera:** lo que no corresponde al cargarlo (el artículo ya no tiene precio, la orden cambió de estado) no se
   graba y queda como error en Actividad, para rehacerlo.

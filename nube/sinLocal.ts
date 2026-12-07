@@ -3,7 +3,8 @@
 // (src/nube/pendientes.ts). Cada respuesta imita a la de la API, así la app no nota la diferencia; las reglas son
 // las mismas que las de src/dominio/ (mismos límites y mensajes).
 //
-// Sin el local no se reserva ni se canjean puntos: dependen de precios, stock y saldo que solo sabe el local.
+// Sin el local no se canjean puntos: dependen del saldo que solo sabe el local. Las reservas sí: quedan "en espera"
+// con el precio y el stock de la copia, y el local las confirma al volver (src/dominio/reservas.ts reservar).
 
 import { carpetaCliente, cifrar, claveDni, sha256, verificador, verificar } from './cripto.ts'
 
@@ -56,6 +57,7 @@ class Copia {
   async anotar(p: Record<string, unknown>) {
     const clave = `pend/${String(Date.now()).padStart(15, '0')}-${crypto.randomUUID()}`
     await this.env.NUBE.put(clave, await cifrar({ ...p, fecha: Date.now() }, this.env.CLAVE))
+    return clave
   }
 }
 
@@ -176,7 +178,7 @@ async function delCliente(copia: Copia, metodo: string, path: string, body: Reco
   if (metodo === 'GET') {
     if (DEL_CLIENTE.has(path)) {
       if (paquete[path] === undefined) throw apagado('esto no está en la copia.')
-      return paquete[path]
+      return path === '/reservas' ? paquete[path].map(sinInterno) : paquete[path]
     }
     let m = path.match(/^\/documentos\/([^/]+)$/)
     if (m) {
@@ -245,8 +247,79 @@ async function delCliente(copia: Copia, metodo: string, path: string, body: Reco
     return o
   }
 
-  if (path.startsWith('/reservas') || path === '/canjes') throw apagado('las reservas y los canjes de puntos se hacen cuando vuelva.')
+  if (metodo === 'POST' && path === '/reservas') return reservar(copia, paquete, body, carpeta, path)
+  m = path.match(/^\/reservas\/(-?\d+)\/cancelacion$/)
+  if (metodo === 'POST' && m) {
+    const r = (paquete['/reservas'] ?? []).find((x: ReservaCopia) => String(x.nro) === m![1])
+    if (!r) throw new Error4xx(404, 'Reserva inexistente')
+    if (r.estado === 'espera') {
+      // Todavía no llegó al local: se saca de la espera y listo. Si ya no está, el local la confirmó recién.
+      if (!r.pend || !(await copia.env.NUBE.head(r.pend))) throw apagado('esa reserva se está confirmando.')
+      await copia.env.NUBE.delete(r.pend)
+    } else if (!ABIERTAS.includes(r.estado)) {
+      throw new Error4xx(409, r.estado === 'retirada' ? 'Esa reserva ya se retiró' : 'Esa reserva ya estaba cancelada')
+    } else {
+      await copia.anotar({ tipo: 'pedido', metodo, path, body, carpeta })
+    }
+    Object.assign(r, { estado: 'cancelada', actualizada: ahoraLocal() })
+    await copia.guardar(carpeta, paquete)
+    return sinInterno(r)
+  }
+  if (path === '/canjes') throw apagado('los canjes de puntos se hacen cuando vuelva.')
   throw apagado('esto se puede hacer cuando vuelva.')
+}
+
+// ---- Reservas sin el local: mismas reglas que src/dominio/reservas.ts, contra el catálogo de la copia
+
+const ABIERTAS = ['espera', 'pendiente', 'lista']
+const MAX_ABIERTAS = 5
+const MAX_RENGLONES = 30
+// `pend`: la anotación, para sacarla si el cliente la cancela antes de que vuelva el local. Nunca sale al cliente.
+type ReservaCopia = { nro: number; clave?: string; pend?: string; estado: string } & Record<string, unknown>
+const sinInterno = ({ clave: _c, pend: _p, ...r }: ReservaCopia) => r
+
+/** POST /reservas — queda "en espera" con un número provisorio (negativo); el local le da el suyo al confirmarla. */
+async function reservar(copia: Copia, paquete: Paquete, body: Record<string, any>, carpeta: string, path: string) {
+  const clave = String(body.clave ?? '')
+  if (!/^[\w-]{8,64}$/.test(clave)) throw new Error4xx(400, 'Falta la clave de la reserva')
+  const reservas: ReservaCopia[] = (paquete['/reservas'] ??= [])
+  const ya = reservas.find((r) => r.clave === clave)
+  if (ya) return sinInterno(ya)
+  const pedidos: { AR_CODI?: unknown; cantidad?: unknown }[] = Array.isArray(body.items) ? body.items : []
+  if (!pedidos.length) throw new Error4xx(400, 'La reserva está vacía')
+  const pedido = new Map<string, number>()
+  for (const i of pedidos) {
+    if (typeof i?.AR_CODI !== 'string' || !Number.isInteger(i.cantidad) || (i.cantidad as number) < 1) throw new Error4xx(400, 'Cantidad inválida')
+    pedido.set(i.AR_CODI, (pedido.get(i.AR_CODI) ?? 0) + (i.cantidad as number))
+  }
+  if (pedido.size > MAX_RENGLONES) throw new Error4xx(400, `Hasta ${MAX_RENGLONES} productos por reserva`)
+  if (reservas.filter((r) => ABIERTAS.includes(r.estado)).length >= MAX_ABIERTAS)
+    throw new Error4xx(409, `Ya tenés ${MAX_ABIERTAS} reservas sin retirar. Retirá o cancelá alguna para hacer otra.`)
+
+  const [articulos, cotizacion] = await Promise.all([copia.leer<any[]>('pub/articulos'), copia.leer<{ DC_COTIZA: number }>('pub/cotizacion')])
+  if (!articulos || !cotizacion) throw apagado('el catálogo no está en la copia.')
+  const porCodigo = new Map(articulos.map((a) => [String(a.AR_CODI), a]))
+  // Lo que ya está en espera en otras reservas de este cliente tampoco se puede volver a apartar.
+  const enEspera = new Map<string, number>()
+  for (const r of reservas) if (r.estado === 'espera') for (const i of r.items as { articulo: string; cantidad: number }[]) enEspera.set(i.articulo, (enEspera.get(i.articulo) ?? 0) + i.cantidad)
+  const lista = String(paquete['/clientes/me']?.CLI_LISTA || '1')
+  const items = [...pedido].map(([articulo, cantidad]) => {
+    const a = porCodigo.get(articulo)
+    const descripcion = String(a?.AR_DESC ?? 'Un artículo').trim()
+    if (!a) throw new Error4xx(409, `${descripcion} ya no está a la venta`)
+    const disponible = Number(a.AR_CANT) - (enEspera.get(articulo) ?? 0)
+    if (cantidad > disponible) throw new Error4xx(409, disponible > 0 ? `De ${descripcion} quedan ${disponible} para reservar` : `${descripcion} ya no tiene stock para reservar`)
+    return { articulo, cantidad, precio: Math.round(Number(a[`AR_LIS${lista}`]) * cotizacion.DC_COTIZA), descripcion }
+  })
+  const pend = await copia.anotar({ tipo: 'pedido', metodo: 'POST', path, body, carpeta })
+  const momento = ahoraLocal()
+  const r: ReservaCopia = {
+    nro: -Date.now(), clave, pend, creada: momento, estado: 'espera', actualizada: momento, nota: null,
+    total: items.reduce((s, i) => s + i.precio * i.cantidad, 0), items,
+  }
+  reservas.unshift(r)
+  await copia.guardar(carpeta, paquete)
+  return sinInterno(r)
 }
 
 // ---- Panel del local: buscar clientes, dar, cambiar o quitar cuentas (src/dominio/admin.ts) y dejar en espera lo

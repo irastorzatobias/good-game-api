@@ -20,6 +20,8 @@ Workers y R2 entran en los límites gratuitos; la réplica (abajo) usa Container
   los accesos para el login (`acc/xx`, 256 grupos) y los índices de sesiones.
 - `src/nube/subida.ts`: cada 10 minutos carga lo anotado, sube solo lo que cambió (el ranking de puntos no cuenta
   como cambio) y borra lo que sobra; en la primera pasada barre lo que quedó de antes.
+  Abrir o cerrar una sesión (cliente o panel) sube los índices de sesiones a los 2 s, sin esperar la pasada: quien
+  entró justo antes de que se corte el local igual usa la copia y lo graba en espera.
 - En R2 no hay tokens ni códigos de cliente en los nombres: solo hashes.
 
 ## Con el local apagado

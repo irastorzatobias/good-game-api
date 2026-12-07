@@ -115,8 +115,18 @@ export async function foto(d: Deps, rutas: Ruta[]): Promise<Pieza[]> {
   }
   piezas.push(...accesos(d), panel(d))
   piezas.push(json('admins', Object.fromEntries(d.app.verificadoresAdmin())))
-  // Índices de sesiones: hash(token) → de quién. Una sesión cerrada en el local deja de abrir la copia.
-  piezas.push(json('sesiones', Object.fromEntries(d.app.sesiones().map((s) => [sha256(s.token), carpetaCliente(s.cliente)]))))
-  piezas.push(json('sesiones-admin', Object.fromEntries(d.app.sesionesAdmin().map((s) => [sha256(s.token), s.usuario]))))
+  piezas.push(...indicesDeSesiones(d))
   return piezas
+}
+
+/**
+ * Índices de sesiones: hash(token) → de quién. Una sesión cerrada en el local deja de abrir la copia.
+ * `subida`: solo las de clientes cuya copia ya está arriba (un índice nunca apunta a algo que no se subió).
+ */
+export function indicesDeSesiones(d: Deps, subida: (carpeta: string) => boolean = () => true): Pieza[] {
+  const clientes = d.app.sesiones().map((s) => [sha256(s.token), carpetaCliente(s.cliente)]).filter(([, c]) => subida(c))
+  return [
+    json('sesiones', Object.fromEntries(clientes)),
+    json('sesiones-admin', Object.fromEntries(d.app.sesionesAdmin().map((s) => [sha256(s.token), s.usuario]))),
+  ]
 }

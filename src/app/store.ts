@@ -87,6 +87,8 @@ async function coincideEnSegundoPlano(guardado: unknown, clave: string) {
 
 export class AppStore {
   private readonly db: DatabaseSync
+  /** Se abrió o cerró una sesión (la copia en la nube sube sus índices en el momento: subida.ts). */
+  alCambiarSesiones: () => void = () => {}
 
   constructor(ruta: string) {
     mkdirSync(dirname(ruta), { recursive: true })
@@ -248,9 +250,11 @@ export class AppStore {
   }
   cerrarSesiones(cliente: string) {
     this.correr('DELETE FROM sesiones WHERE cliente = ?', cliente)
+    this.alCambiarSesiones()
   }
   abrirSesion(token: string, cliente: string, fecha: string) {
     this.correr('INSERT INTO sesiones (token, cliente, creada) VALUES (?, ?, ?)', token, cliente, fecha)
+    this.alCambiarSesiones()
   }
   /** Todas las sesiones abiertas de clientes (para la copia en la nube). */
   sesiones() {
@@ -277,6 +281,7 @@ export class AppStore {
       this.correr("DELETE FROM verificadores WHERE tabla = 'admins' AND quien = ?", usuario)
       this.correr('DELETE FROM admins WHERE usuario = ?', usuario)
     })
+    this.alCambiarSesiones()
     return existia
   }
   recordarVerificadorAdmin(usuario: string, clave: string) {
@@ -293,6 +298,7 @@ export class AppStore {
   }
   abrirSesionAdmin(token: string, usuario: string, fecha: string) {
     this.correr('INSERT INTO sesiones_admin VALUES (?, ?, ?)', token, usuario, fecha)
+    this.alCambiarSesiones()
   }
   adminDeSesion(token: string) {
     return this.uno('SELECT usuario FROM sesiones_admin WHERE token = ?', token)?.usuario as string | undefined

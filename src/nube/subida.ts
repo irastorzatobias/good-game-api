@@ -6,7 +6,7 @@ import type { Ruta } from '../http.ts'
 import type { Deps } from '../dominio/deps.ts'
 import { documentoDeAcceso } from '../dominio/admin.ts'
 import { VERSION } from '../version.ts'
-import { carpetaCliente, foto, sha256, type Pieza } from './foto.ts'
+import { carpetaCliente, foto, indicesDeSesiones, sha256, type Pieza } from './foto.ts'
 import { aplicar, descifrar } from './pendientes.ts'
 import { clientesPorCarpeta, describir, fechaDePendiente } from './historial.ts'
 import { ClienteNube, type ConfigNube } from './cliente.ts'
@@ -16,6 +16,8 @@ export type { ConfigNube }
 
 const CADA_MS = 10 * 60 * 1000
 const EN_PARALELO = 4
+// Entrar o salir sube los índices de sesiones al rato (juntando los que lleguen seguidos), no a la pasada siguiente.
+const SESIONES_MS = 2000
 // Lo que maneja el Worker (anotaciones y sesiones de cuando el local estaba apagado) y la réplica: el barrido no lo toca.
 const DEL_WORKER = ['pend/', 'ses-off/', 'adm-off/', 'meta', 'rep/']
 
@@ -23,6 +25,9 @@ export class Nube {
   // Lo que ya está arriba, clave → huella. Vive en memoria: al arrancar se sube todo una vez y se barre lo que sobre.
   private subido = new Map<string, string>()
   private barrido = false
+  private corriendo = false // una pasada o una subida de sesiones: nunca dos a la vez
+  private sesionesPendientes = false
+  private esperaSesiones: NodeJS.Timeout | undefined
   private readonly probados = new Set<string>() // cuentas a las que ya se les probó la clave de fábrica
   private readonly cfg: ConfigNube
   private readonly cliente: ClienteNube
@@ -105,12 +110,48 @@ export class Nube {
     return { piezas: piezas.length, subidas: cambiadas.length, borradas: sobrantes.length, cargados }
   }
 
+  /**
+   * Una sesión se abrió o se cerró: sus índices suben ya, sin esperar la pasada. Así quien entra justo antes de que se
+   * corte el local igual usa la copia, y una sesión cerrada deja de abrirla. Antes de la primera pasada no se sabe qué
+   * copias de clientes están arriba: los sube esa pasada.
+   */
+  private avisarSesiones(d: Deps) {
+    if (!this.barrido) return
+    clearTimeout(this.esperaSesiones)
+    this.esperaSesiones = setTimeout(() => void this.subirSesiones(d), SESIONES_MS)
+  }
+
+  private async subirSesiones(d: Deps) {
+    if (this.corriendo) {
+      this.sesionesPendientes = true // la pasada en curso armó los índices antes: se suben al terminar
+      return
+    }
+    this.corriendo = true
+    try {
+      for (const p of indicesDeSesiones(d, (carpeta) => this.subido.has(carpeta))) {
+        if (this.subido.get(p.clave) !== p.huella) await this.subir(p)
+      }
+    } catch (e) {
+      console.error(`No se pudieron subir las sesiones a la nube: ${(e as Error).message}`)
+    } finally {
+      this.terminar(d)
+    }
+  }
+
+  private terminar(d: Deps) {
+    this.corriendo = false
+    if (this.sesionesPendientes) {
+      this.sesionesPendientes = false
+      void this.subirSesiones(d)
+    }
+  }
+
   /** Mientras la API corre, una pasada al arrancar y otra cada 10 minutos. Un fallo se avisa y no corta la API. */
   sincronizarSeguido(d: Deps, rutas: Ruta[]) {
-    let corriendo = false
+    d.app.alCambiarSesiones = () => this.avisarSesiones(d)
     const pasada = async () => {
-      if (corriendo) return
-      corriendo = true
+      if (this.corriendo) return
+      this.corriendo = true
       try {
         const t = Date.now()
         const r = await this.sincronizar(d, rutas)
@@ -120,7 +161,7 @@ export class Nube {
       } catch (e) {
         console.error(`No se pudo actualizar la copia en la nube: ${(e as Error).message}`)
       } finally {
-        corriendo = false
+        this.terminar(d)
       }
     }
     void pasada()

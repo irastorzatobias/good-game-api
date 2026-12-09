@@ -76,7 +76,7 @@ const PAGINA = 100
 /**
  * GET /admin/sistema/catalogo?q=&rubro=&subrubro=&estado=&desde= — el listado de artículos de la sucursal, como la grilla
  * de sistema.exe: por descripción, de a PAGINA. `q`: todas las palabras en código, descripción o código interno;
- * `estado`: activos (por defecto) o todos. El precio es la lista 1 con IVA, en dólares.
+ * `estado`: activos (por defecto) o todos; `stock`: con stock (por defecto) o todos. El precio es la lista 1 con IVA, en dólares.
  */
 export function catalogoDelSistema(d: Deps, admin: string, query: URLSearchParams) {
   const c = lectura(d, admin)
@@ -85,8 +85,10 @@ export function catalogoDelSistema(d: Deps, admin: string, query: URLSearchParam
   const rubro = filtroNum('rubro')
   const subrubro = filtroNum('subrubro')
   const todos = query.get('estado') === 'todos'
+  const sinStock = query.get('stock') === 'todos'
   const r = c.leer.articulosDe(c.sucursal, (a) =>
     (todos || a.AR_ACTIVO === 'S') &&
+    (sinStock || (a.AR_CANT as number) > 0) &&
     (rubro === null || num(a.AR_RUBR) === rubro) &&
     (subrubro === null || num(a.AR_SUBR) === subrubro) &&
     (!palabras.length || palabras.every((p) => `${a.AR_CODI} ${plano(a.AR_DESC)} ${plano(a.AR_INTERNO)}`.includes(p))))

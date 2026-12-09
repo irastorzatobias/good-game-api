@@ -49,6 +49,14 @@ previas (venta, precios) las contesta la réplica. Desde la app de clientes no s
   pasaron (`src/nube/pendientes.ts`); uno que ya no corresponde se descarta y queda en el log.
 - Las sesiones abiertas sin el local (`ses-off/`, `adm-off/`) pasan a la base del local con el mismo token.
 
+## Fotos de los artículos
+
+No existen en el sistema: las carga el panel (ficha del artículo) y viven solo en R2, en `fotos/<código>`. El Worker las atiende siempre, con el local prendido o apagado, y nunca pasan por la API del local (`nube/fotos.ts`):
+
+- `GET /fotos`: `{ código: versión }` (caché de un minuto). La app arma la URL de cada foto con `?v=versión`.
+- `GET /fotos/<código>`: la imagen, cacheable para siempre (cambiarla cambia la versión).
+- `POST` y `DELETE /admin/fotos/<código>`: con la sesión del panel (el índice `sesiones-admin` o `adm-off/`). El panel la achica antes (webp o jpeg, lado mayor de 1000 px).
+
 ## Réplica (la API en un contenedor)
 
 Antes que la foto, el Worker prueba con la **réplica**: la misma API corriendo en un contenedor de Cloudflare sobre

@@ -124,12 +124,16 @@ async function carpetaDe(copia: Copia, token: string) {
 }
 
 async function adminDe(copia: Copia, token: string) {
-  const sinSesion = apagado('tu sesión del panel es posterior a la última copia. Probá cuando vuelva.')
-  if (!token) throw sinSesion
-  const h = await sha256(token)
-  const usuario = (await copia.leer<Record<string, string>>('sesiones-admin'))?.[h] ?? (await (await copia.env.NUBE.get('adm-off/' + h))?.text())
-  if (!usuario) throw sinSesion
+  const usuario = await usuarioDelPanel(copia.env, token)
+  if (!usuario) throw apagado('tu sesión del panel es posterior a la última copia. Probá cuando vuelva.')
   return usuario
+}
+
+/** El usuario del panel con ese token (sesión del local o abierta sin él), o null. También lo usan las fotos. */
+export async function usuarioDelPanel(env: Env, token: string) {
+  if (!token) return null
+  const h = await sha256(token)
+  return (await new Copia(env).leer<Record<string, string>>('sesiones-admin'))?.[h] ?? (await (await env.NUBE.get('adm-off/' + h))?.text()) ?? null
 }
 
 /** POST /auth/login — como src/dominio/clientes.ts login, con la versión liviana de la clave. */

@@ -6,8 +6,11 @@
 //
 // /_nube/… es solo para la API del local (clave compartida): subir y borrar piezas de la copia, leer lo anotado
 // (_pendientes) y listar todo (_lista).
+//
+// /fotos y /admin/fotos (las fotos de los artículos) las atiende siempre la nube: ver fotos.ts.
 
 import { getContainer } from '@cloudflare/containers'
+import { fotos } from './fotos.ts'
 import { CORS, json, sinLocal, soloLee, type Env } from './sinLocal.ts'
 
 export { Replica } from './replica.ts'
@@ -29,6 +32,8 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url)
     if (url.pathname.startsWith('/_nube/')) return paraElLocal(req, env, url.pathname.slice('/_nube/'.length))
+    const deFotos = await fotos(req, env, url.pathname)
+    if (deFotos) return deFotos
     // Se guarda el cuerpo antes de mandarlo: si el local no contesta, lo atiende la copia.
     const cuerpo = req.method === 'GET' || req.method === 'HEAD' ? null : await req.arrayBuffer()
     try {

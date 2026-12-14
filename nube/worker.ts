@@ -74,23 +74,36 @@ async function deLaReplica(req: Request, cuerpo: ArrayBuffer | null, env: Env, c
   const limite = Date.now() + (sinCopia ? ESPERA_SIN_COPIA_MS : ESPERA_REPLICA_MS)
   let res: Response | null
   for (;;) {
-    const pedido = getContainer(env.REPLICA, 'principal').fetch(new Request(req.url, { method: req.method, headers: req.headers, body: cuerpo }))
-    ctx.waitUntil(pedido.catch(() => undefined))
-    res = await Promise.race([
-      pedido.catch((e) => (console.error(`Réplica: ${(e as Error).message}`), null)),
-      new Promise<null>((r) => setTimeout(() => r(null), Math.max(0, limite - Date.now()))),
-    ])
+    const pedido = getContainer(env.REPLICA, 'principal')
+      .fetch(new Request(req.url, { method: req.method, headers: req.headers, body: cuerpo }))
+      .catch((e) => (console.error(`Réplica: ${(e as Error).message}`), null))
+    res = await Promise.race([pedido, new Promise<null>((r) => setTimeout(() => r(null), Math.max(0, limite - Date.now())))])
+    // Llegó tarde: nadie la va a leer, se suelta igual (ver soltar).
+    if (!res) ctx.waitUntil(pedido.then(soltar))
     // Arrancando o armando las tablas: lo que la copia no tiene, se vuelve a pedir hasta el límite.
     const arrancando = !res || res.status === 503
     if (!sinCopia || !arrancando || Date.now() + REINTENTO_MS >= limite) break
+    soltar(res)
     await new Promise((r) => setTimeout(r, REINTENTO_MS))
   }
   if (res && res.status >= 500) console.error(`Réplica: ${res.status} en ${new URL(req.url).pathname}: ${(await res.clone().text()).slice(0, 300)}`)
-  if (!res || res.status >= 500 || res.status === 401) return null
+  if (!res || res.status >= 500 || res.status === 401) {
+    soltar(res)
+    return null
+  }
   const h = new Headers(res.headers)
   h.set('X-GG-Respaldo', 'replica')
   for (const [k, v] of Object.entries(CORS)) h.set(k, v)
   return new Response(res.body, { status: res.status, headers: h })
+}
+
+/**
+ * Descarta una respuesta de la réplica que no se va a usar. Hay que cancelar el cuerpo: la librería de contenedores
+ * cuenta el pedido como "en curso" hasta que el cuerpo se termina de leer, y con un pedido en curso el contenedor
+ * nunca duerme (sleepAfter no corre) y se cobra las 24 h.
+ */
+function soltar(res: Response | null) {
+  res?.body?.cancel().catch(() => undefined)
 }
 
 async function paraElLocal(req: Request, env: Env, clave: string) {

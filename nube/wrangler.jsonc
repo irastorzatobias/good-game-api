@@ -1,4 +1,5 @@
-// Worker gratis de Cloudflare: proxy a la API del local y, con el local apagado, la última copia (R2).
+// Worker de Cloudflare: proxy a la API del local y, con el local apagado, la última copia (R2).
+// El Worker y R2 entran en los límites gratuitos; el contenedor (la réplica) necesita Workers Paid y se cobra por uso.
 // Está delante de gg-api.hiburger.club (la URL de la app): su fetch a ORIGEN, mismo host, va directo al túnel.
 // gg-api-nube.hiburger.club es la misma cosa con otro nombre (para probar y para que la API suba la copia).
 // Para sacarlo de delante de la app: quitar la ruta de gg-api y `npx wrangler deploy`.

@@ -9,13 +9,37 @@ import { Container } from '@cloudflare/containers'
 import type { Env } from './sinLocal.ts'
 
 const SUENO = '15m'
+// Tope: a los TOPE_S del último pedido se apaga igual, aunque la librería crea que hay uno en curso (cuenta un pedido
+// hasta que se lee su cuerpo: uno colgado o sin leer no la deja dormir nunca, y se cobran las 24 h).
+const TOPE_S = 30 * 60
 
 export class Replica extends Container<Env> {
   defaultPort = 8080
   sleepAfter = SUENO
+  private ultimoPedido = Date.now()
 
   constructor(ctx: DurableObjectState<{}>, env: Env) {
     super(ctx, env)
     this.envVars = { GG_REPLICA_URL: env.REPLICA_URL, GG_REPLICA_CLAVE: env.CLAVE, PORT: '8080' }
+  }
+
+  override async fetch(req: Request) {
+    this.ultimoPedido = Date.now()
+    return super.fetch(req)
+  }
+
+  override async onStart() {
+    await this.schedule(TOPE_S, 'vigilar')
+  }
+
+  /** Lo llama la librería cada TOPE_S mientras el contenedor está prendido. */
+  async vigilar() {
+    if (!this.ctx.container?.running) return
+    if (Date.now() - this.ultimoPedido >= TOPE_S * 1000) {
+      console.log(`Réplica: ${TOPE_S / 60} min sin pedidos, se apaga (tope).`)
+      await this.stop()
+      return
+    }
+    await this.schedule(TOPE_S, 'vigilar')
   }
 }

@@ -70,8 +70,10 @@ con los datos de hasta la última subida. Escribir sigue siendo cosa del local.
 - `src/nube/bajada.ts` (contenedor, `GG_REPLICA_URL`/`GG_REPLICA_CLAVE`): arma la carpeta desde el manifiesto, lo
   revisa cada minuto y reemplaza lo que cambió (archivo aparte + rename; la base, en un archivo nuevo). Mientras se
   arma contesta 503 con el motivo.
-- `nube/replica.ts` + `Dockerfile.replica`: el contenedor (`standard-1`, una instancia). Duerme a los 15 minutos sin
-  pedidos, así que no cuesta mientras el local está prendido; arrancar en frío lleva unos segundos, y mientras tanto
+- `nube/replica.ts` + `Dockerfile.replica`: el contenedor (`basic`, 1 GiB, una instancia; con 248 MB de DBF usa unos
+  600 MB). Duerme a los 15 minutos sin pedidos, así que no cuesta mientras el local está prendido. Tope: a los 30 min
+  del último pedido se apaga igual (un pedido colgado o con el cuerpo sin leer no lo deja dormir; el Worker suelta los
+  que descarta con `soltar`); arrancar en frío lleva unos segundos, y mientras tanto
   contesta la foto (el Worker espera a la réplica hasta 12 s; lo que la copia no tiene (el panel, salvo `/admin/clientes`), hasta 60 s, reintentando mientras arma las tablas).
 - Las vistas previas del panel (POST que no graban: `soloLee` en `nube/sinLocal.ts`) también van a la réplica.
 - Lo que la réplica no puede atender (no arrancó, falló, o la sesión se abrió con el local apagado y solo la conoce la

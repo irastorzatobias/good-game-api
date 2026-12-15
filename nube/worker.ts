@@ -86,7 +86,10 @@ async function deLaReplica(req: Request, cuerpo: ArrayBuffer | null, env: Env, c
     soltar(res)
     await new Promise((r) => setTimeout(r, REINTENTO_MS))
   }
-  if (res && res.status >= 500) console.error(`Réplica: ${res.status} en ${new URL(req.url).pathname}: ${(await res.clone().text()).slice(0, 300)}`)
+  if (res && res.status >= 500) {
+    const detalle = await res.clone().text().catch((e) => `(sin cuerpo: ${(e as Error).message})`)
+    console.error(`Réplica: ${res.status} en ${new URL(req.url).pathname}: ${detalle.slice(0, 300)}`)
+  }
   if (!res || res.status >= 500 || res.status === 401) {
     soltar(res)
     return null

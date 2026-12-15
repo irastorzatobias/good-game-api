@@ -9,8 +9,8 @@ import { Container } from '@cloudflare/containers'
 import type { Env } from './sinLocal.ts'
 
 const SUENO = '15m'
-// Tope: a los TOPE_S del último pedido se apaga igual, aunque la librería crea que hay uno en curso (cuenta un pedido
-// hasta que se lee su cuerpo: uno colgado o sin leer no la deja dormir nunca, y se cobran las 24 h).
+// Seguro por si SUENO no alcanza: cada TOPE_S, si en ese tiempo no hubo pedidos, se apaga a la fuerza. Cubre que el
+// proceso no atienda SIGTERM y que la librería crea que hay un pedido en curso (lo cuenta hasta que se lee su cuerpo).
 const TOPE_S = 30 * 60
 
 export class Replica extends Container<Env> {
@@ -37,7 +37,7 @@ export class Replica extends Container<Env> {
     if (!this.ctx.container?.running) return
     if (Date.now() - this.ultimoPedido >= TOPE_S * 1000) {
       console.log(`Réplica: ${TOPE_S / 60} min sin pedidos, se apaga (tope).`)
-      await this.stop()
+      await this.destroy()
       return
     }
     await this.schedule(TOPE_S, 'vigilar')

@@ -189,6 +189,9 @@ if (HERRAMIENTAS.includes(comando)) {
  * misma API sobre ella, sin escritura ni subidas. Hasta que haya réplica, reintenta.
  */
 async function arrancarReplica(url: string, clave: string) {
+  // Así la apaga Cloudflare cuando nadie la usa. En el contenedor Node es el PID 1, y al PID 1 Linux no lo termina con
+  // SIGTERM si no lo atiende: sin esto queda prendida (y cobrando) para siempre. Solo lee: no hay nada que guardar.
+  process.once('SIGTERM', () => process.exit(0))
   const carpeta = process.env.GG_REPLICA_CARPETA ?? '/tmp/replica'
   const replica = new BajadaReplica({ url, clave }, carpeta)
   const puerto = Number(process.env.PORT ?? 8080)

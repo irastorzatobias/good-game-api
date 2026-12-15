@@ -71,9 +71,9 @@ con los datos de hasta la última subida. Escribir sigue siendo cosa del local.
   revisa cada minuto y reemplaza lo que cambió (archivo aparte + rename; la base, en un archivo nuevo). Mientras se
   arma contesta 503 con el motivo.
 - `nube/replica.ts` + `Dockerfile.replica`: el contenedor (`basic`, 1 GiB, una instancia; con 248 MB de DBF usa unos
-  600 MB). Duerme a los 15 minutos sin pedidos, así que no cuesta mientras el local está prendido. Tope: a los 30 min
-  del último pedido se apaga igual (un pedido colgado o con el cuerpo sin leer no lo deja dormir; el Worker suelta los
-  que descarta con `soltar`); arrancar en frío lleva unos segundos, y mientras tanto
+  600 MB). Duerme a los 15 minutos sin pedidos, así que no cuesta mientras el local está prendido. Para eso
+  el proceso tiene que atender SIGTERM (`arrancarReplica`): es el PID 1 y si no lo ignora. Seguro: cada 30 min, si no
+  hubo pedidos en ese tiempo, `vigilar` lo mata con `destroy()`; arrancar en frío lleva unos segundos, y mientras tanto
   contesta la foto (el Worker espera a la réplica hasta 12 s; lo que la copia no tiene (el panel, salvo `/admin/clientes`), hasta 60 s, reintentando mientras arma las tablas).
 - Las vistas previas del panel (POST que no graban: `soloLee` en `nube/sinLocal.ts`) también van a la réplica.
 - Lo que la réplica no puede atender (no arrancó, falló, o la sesión se abrió con el local apagado y solo la conoce la
